@@ -1,0 +1,3347 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ગુજરાતી કંકોત્રી એડિટર અને મેમો બિલ્ડર | Gujarati Kankotri Editor</title>
+
+  <!-- Google Fonts: Noto Sans Gujarati & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- QR Code Generator Library (Generates crisp inline SVG QR Codes for Google Maps Locations) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#fffaf2',
+            parchment: '#f3eadc',
+            maroon: '#8b1a1a',
+            'maroon-dark': '#6b1212',
+            gold: '#c89b3c',
+            'gold-light': '#f5e6c8',
+            ink: '#2c1810',
+          },
+          fontFamily: {
+            gujarati: ['"Noto Sans Gujarati"', 'Shruti', 'Nirmala UI', 'sans-serif'],
+            ui: ['Inter', '"Noto Sans Gujarati"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --kankotri-scale: 1;
+    }
+
+    body {
+      font-family: 'Noto Sans Gujarati', 'Shruti', 'Nirmala UI', sans-serif;
+      background-color: #efe5d5;
+      color: #2c1810;
+    }
+
+    /* Dynamic font scaling for comfortable Gujarati proofreading */
+    #kankotri-sheet {
+      font-size: calc(15px * var(--kankotri-scale));
+      line-height: 1.72;
+    }
+
+    /* Subtle traditional paper texture effect using pure CSS gradients */
+    .kankotri-paper {
+      background-color: #fffaf2;
+      background-image:
+        radial-gradient(rgba(200, 155, 60, 0.08) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(255, 250, 242, 1) 0%, rgba(253, 246, 234, 1) 100%);
+      background-size: 24px 24px, 100% 100%;
+    }
+
+    /* Editable field cues in Edit Mode */
+    .edit-mode [contenteditable="true"] {
+      border-radius: 6px;
+      transition: background-color 0.15s ease, box-shadow 0.15s ease;
+      cursor: text;
+      outline: none;
+    }
+
+    .edit-mode [contenteditable="true"]:hover {
+      background-color: rgba(200, 155, 60, 0.16);
+      box-shadow: 0 0 0 1px rgba(200, 155, 60, 0.55);
+    }
+
+    .edit-mode [contenteditable="true"]:focus {
+      background-color: #ffffff;
+      box-shadow: 0 0 0 2px #8b1a1a;
+    }
+
+    /* Empty editable placeholder hint */
+    .edit-mode [contenteditable="true"]:empty::before {
+      content: attr(data-placeholder);
+      color: #a68b7c;
+      font-style: italic;
+    }
+
+    /* Preview mode hides all editing controls */
+    .preview-mode .edit-only {
+      display: none !important;
+    }
+
+    .preview-mode [contenteditable] {
+      cursor: default;
+    }
+
+    /* Subtle fold crease effect between Page 1 and Page 2 */
+    .fold-divider {
+      background: linear-gradient(
+        180deg,
+        rgba(139, 26, 26, 0.04) 0%,
+        rgba(139, 26, 26, 0.18) 48%,
+        rgba(255, 255, 255, 0.7) 52%,
+        rgba(139, 26, 26, 0.04) 100%
+      );
+    }
+
+    /* Preserve manual line breaks in multiline fields */
+    .multiline-field {
+      white-space: pre-line;
+    }
+
+    /* ===================================================================== */
+    /* DRAG-AND-DROP REORDERING STYLES                                       */
+    /* ===================================================================== */
+    .drag-handle {
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    body.is-dragging-active,
+    body.is-dragging-active * {
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      cursor: grabbing !important;
+    }
+
+    .name-row.is-dragging {
+      opacity: 0.32;
+      background-color: rgba(200, 155, 60, 0.18);
+      border: 1px dashed #8b1a1a;
+    }
+
+    .name-list.drop-zone-active {
+      background-color: rgba(200, 155, 60, 0.14);
+      box-shadow: inset 0 0 0 1.5px rgba(139, 26, 26, 0.35);
+    }
+
+    .drag-ghost {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      background: #fffdf7;
+      border: 2px solid #8b1a1a;
+      border-radius: 10px;
+      padding: 6px 12px;
+      box-shadow: 0 14px 30px -6px rgba(44, 24, 16, 0.32), 0 0 0 3px rgba(200, 155, 60, 0.35);
+      color: #2c1810;
+      font-family: 'Noto Sans Gujarati', 'Shruti', sans-serif;
+      font-weight: 600;
+      transform: rotate(-1deg) scale(1.02);
+      max-width: 340px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .drop-indicator {
+      position: fixed;
+      z-index: 9998;
+      pointer-events: none;
+      height: 3px;
+      background: linear-gradient(90deg, #8b1a1a 0%, #c89b3c 50%, #8b1a1a 100%);
+      border-radius: 999px;
+      box-shadow: 0 0 8px rgba(139, 26, 26, 0.45);
+    }
+
+    .drop-indicator::before,
+    .drop-indicator::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: #8b1a1a;
+      border: 2px solid #fffaf2;
+      transform: translateY(-50%);
+    }
+
+    .drop-indicator::before {
+      left: -4px;
+    }
+
+    .drop-indicator::after {
+      right: -4px;
+    }
+
+    /* File dropzone highlight */
+    .file-dropzone-over {
+      border-color: #8b1a1a !important;
+      background-color: rgba(200, 155, 60, 0.18) !important;
+    }
+
+    /* Crisp QR code rendering */
+    .qr-svg-wrap svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      shape-rendering: crispEdges;
+    }
+
+    /* Print styling: hides UI chrome, keeps clean Kankotri pages */
+    @media print {
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .no-print,
+      .edit-only {
+        display: none !important;
+      }
+
+      #kankotri-wrapper {
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+
+      #kankotri-sheet {
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        font-size: 12.5px !important;
+        line-height: 1.55 !important;
+      }
+
+      .kankotri-page {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+
+      .page-break-before {
+        page-break-before: always;
+        break-before: page;
+      }
+
+      .fold-divider-wrap {
+        display: none !important;
+      }
+
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-gold-light selection:text-maroon-dark">
+
+  <!-- ===================================================================== -->
+  <!-- STICKY TOP TOOLBAR (Hidden on Print)                                  -->
+  <!-- ===================================================================== -->
+  <header class="no-print sticky top-0 z-40 bg-maroon-dark/95 backdrop-blur-md text-paper shadow-lg border-b-2 border-gold/70 font-ui">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+
+        <!-- Brand & Auto-save Status -->
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gold/20 border border-gold/60 flex items-center justify-center text-gold shrink-0" aria-hidden="true">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c1.5 2 3 3 3 5a3 3 0 11-6 0c0-2 1.5-3 3-5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.5 11h11l-1 8a3 3 0 01-3 2.5h-3a3 3 0 01-3-2.5l-1-8z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 11h14" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-sm sm:text-base font-bold tracking-tight text-paper leading-tight flex items-center gap-2">
+              <span>કંકોત્રી એડિટર</span>
+              <span class="hidden xl:inline text-xs font-normal text-gold-light/80">| Gujarati Kankotri Memo Builder</span>
+            </h1>
+            <div class="flex items-center gap-2 text-[11px] text-gold-light/90">
+              <span id="save-indicator" class="inline-flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="save-indicator-text">Saved locally</span>
+              </span>
+              <span class="hidden sm:inline text-gold-light/40">•</span>
+              <span class="hidden sm:inline text-gold-light/80">Click text to edit</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Controls -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+
+          <!-- Upload / Paste New Kankotri Text -->
+          <button type="button" onclick="openImportModal('paste')"
+            class="px-3 py-1.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-maroon-dark font-bold text-xs transition-all shadow-md ring-1 ring-gold/80 flex items-center gap-1.5"
+            title="Upload a file or paste extracted Gujarati Kankotri text">
+            <span>📥</span>
+            <span>Upload / Paste Text</span>
+          </button>
+
+          <!-- Google Maps Location QR Code / Barcode Button -->
+          <button type="button" onclick="openMapModal('shubhSthal')"
+            class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs transition-all shadow-sm flex items-center gap-1.5"
+            title="Add Google Maps Location QR Code / Barcode to Shubh Sthal or Lagna Sthal">
+            <span>📍</span>
+            <span>Map QR</span>
+          </button>
+
+          <!-- Undo Button -->
+          <button id="btn-undo" type="button" onclick="performUndo()" disabled
+            class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed text-paper border border-white/20 font-semibold text-xs transition-all flex items-center gap-1"
+            title="Undo last change">
+            <span>↩</span>
+            <span class="hidden sm:inline">Undo</span>
+          </button>
+
+          <!-- Edit / Preview Mode Toggle -->
+          <div class="inline-flex rounded-xl bg-black/25 p-0.5 border border-gold/30" role="group" aria-label="Mode toggle">
+            <button id="btn-mode-edit" type="button" onclick="setMode('edit')"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-gold text-ink shadow-sm">
+              ✏️ Edit
+            </button>
+            <button id="btn-mode-preview" type="button" onclick="setMode('preview')"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-paper/85 hover:text-white">
+              👁️ Preview
+            </button>
+          </div>
+
+          <!-- Font Size Adjuster -->
+          <div class="inline-flex items-center rounded-xl bg-black/25 border border-gold/30 px-1 py-0.5" title="Adjust Gujarati font size">
+            <button type="button" onclick="adjustFontSize(-0.08)"
+              class="px-2 py-1 text-xs font-bold text-paper hover:text-gold transition-colors rounded-lg" aria-label="Decrease font size">
+              A-
+            </button>
+            <span id="font-scale-label" class="px-1 text-[11px] font-medium text-gold-light min-w-[38px] text-center">100%</span>
+            <button type="button" onclick="adjustFontSize(0.08)"
+              class="px-2 py-1 text-xs font-bold text-paper hover:text-gold transition-colors rounded-lg" aria-label="Increase font size">
+              A+
+            </button>
+          </div>
+
+          <!-- Copy Gujarati Memo Text -->
+          <button type="button" onclick="openMemoModal()"
+            class="px-3 py-1.5 rounded-xl bg-gold hover:bg-amber-400 text-ink font-semibold text-xs transition-all shadow-sm flex items-center gap-1.5">
+            <span>📋</span>
+            <span>Copy Memo</span>
+          </button>
+
+          <!-- Download Standalone HTML -->
+          <button type="button" onclick="downloadStandaloneHTML()"
+            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-all shadow-sm flex items-center gap-1.5"
+            title="Download self-contained HTML file with all your edits and Map QR codes saved inside">
+            <span>💾</span>
+            <span class="hidden sm:inline">Download HTML</span>
+            <span class="sm:hidden">HTML</span>
+          </button>
+
+          <!-- More Actions Dropdown -->
+          <div class="relative">
+            <button id="btn-more-menu" type="button" onclick="toggleMoreMenu()"
+              class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-paper border border-white/20 font-medium text-xs transition-all flex items-center gap-1">
+              <span>More</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            <div id="more-menu" class="hidden absolute right-0 mt-2 w-60 rounded-2xl bg-white text-ink shadow-xl border border-gold/40 py-1.5 z-50 text-xs">
+              <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-maroon/70">Import &amp; Export</div>
+              <button type="button" onclick="openImportModal('upload'); closeMoreMenu();"
+                class="w-full text-left px-3.5 py-2 hover:bg-parchment flex items-center gap-2 font-medium">
+                <span>📥</span> Upload / Paste New Text
+              </button>
+              <button type="button" onclick="openMapModal('shubhSthal'); closeMoreMenu();"
+                class="w-full text-left px-3.5 py-2 hover:bg-parchment flex items-center gap-2 font-medium">
+                <span>📍</span> Google Maps Location QR
+              </button>
+              <button type="button" onclick="exportJSON(); closeMoreMenu();"
+                class="w-full text-left px-3.5 py-2 hover:bg-parchment flex items-center gap-2 font-medium">
+                <span>💾</span> Save Draft (.json)
+              </button>
+              <button type="button" onclick="triggerImportJSON(); closeMoreMenu();"
+                class="w-full text-left px-3.5 py-2 hover:bg-parchment flex items-center gap-2 font-medium">
+                <span>📂</span> Load Draft (.json)
+              </button>
+              <button type="button" onclick="closeMoreMenu(); window.print();"
+                class="w-full text-left px-3.5 py-2 hover:bg-parchment flex items-center gap-2 font-medium">
+                <span>🖨️</span> Print / Save PDF
+              </button>
+              <hr class="my-1.5 border-gold/30" />
+              <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-maroon/70">Templates</div>
+              <button type="button" onclick="confirmAction('blank'); closeMoreMenu();"
+                class="w-full text-left px-3.5 py-2 hover:bg-parchment flex items-center gap-2 font-medium">
+                <span>📝</span> Blank Template (New Kankotri)
+              </button>
+              <button type="button" onclick="confirmAction('reset'); closeMoreMenu();"
+                class="w-full text-left px-3.5 py-2 hover:bg-red-50 text-maroon flex items-center gap-2 font-medium">
+                <span>↺</span> Reset to Original Text
+              </button>
+            </div>
+          </div>
+
+          <!-- Hidden File Input for JSON Import -->
+          <input id="json-file-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportJSON(event)" />
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Helpful Quick Banner (Edit Mode only, hidden on print) -->
+  <div class="no-print max-w-6xl mx-auto px-3 sm:px-6 pt-4">
+    <div id="edit-tip-banner" class="edit-only flex flex-wrap items-center justify-between gap-2 bg-paper/90 border border-gold/60 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-ink shadow-sm">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-maroon font-bold">💡 ટીપ:</span>
+        <span>નામ બદલવા તેના પર ક્લિક કરો • ક્રમ બદલવા <strong>⋮⋮</strong> પકડીને ખેંચો • ગૂગલ મેપ લોકેશન QR માટે <strong>📍 Map QR</strong> દબાવો • નવી કંકોત્રી માટે <strong>📥 Upload / Paste Text</strong> વાપરો.</span>
+      </div>
+      <span class="text-[11px] font-ui text-maroon/80 font-medium">Auto-saved in browser</span>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN KANKOTRI CARD CONTAINER                                          -->
+  <!-- ===================================================================== -->
+  <main id="kankotri-wrapper" class="max-w-6xl mx-auto px-2 sm:px-6 py-4 sm:py-6">
+    <article id="kankotri-sheet" class="edit-mode kankotri-paper rounded-2xl shadow-2xl border-2 border-maroon/80 overflow-hidden relative">
+
+      <!-- ================================================================= -->
+      <!-- PAGE 1: TOP HALF OF KANKOTRI (માંગલિક પ્રસંગો)                    -->
+      <!-- ================================================================= -->
+      <section class="kankotri-page p-3 sm:p-6 md:p-8 relative">
+        <div class="border-2 border-gold/75 rounded-2xl p-3 sm:p-5 md:p-6 relative bg-paper/50">
+
+          <!-- Corner Decorative Motifs -->
+          <svg class="w-7 h-7 text-gold/70 absolute top-2 left-2 pointer-events-none" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M2 16V4a2 2 0 012-2h12M6 12V6h6" />
+          </svg>
+          <svg class="w-7 h-7 text-gold/70 absolute top-2 right-2 pointer-events-none rotate-90" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M2 16V4a2 2 0 012-2h12M6 12V6h6" />
+          </svg>
+          <svg class="w-7 h-7 text-gold/70 absolute bottom-2 left-2 pointer-events-none -rotate-90" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M2 16V4a2 2 0 012-2h12M6 12V6h6" />
+          </svg>
+          <svg class="w-7 h-7 text-gold/70 absolute bottom-2 right-2 pointer-events-none rotate-180" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M2 16V4a2 2 0 012-2h12M6 12V6h6" />
+          </svg>
+
+          <!-- TOP MANTRA BAR -->
+          <div class="grid grid-cols-1 md:grid-cols-12 items-center gap-3 pb-4 border-b border-gold/50">
+            <div class="md:col-span-3 flex flex-col items-center md:items-start text-center md:text-left">
+              <div class="flex items-center gap-2">
+                <span class="w-7 h-7 rounded-full bg-maroon/10 border border-gold/60 flex items-center justify-center text-maroon text-sm shrink-0" aria-hidden="true">ॐ</span>
+                <div data-field="p1.mantraLeft" contenteditable="true" data-placeholder="શ્રી ગણેશાય નમ: ॥"
+                  class="text-maroon font-bold text-[0.95em] px-1.5 py-0.5"></div>
+              </div>
+            </div>
+
+            <div class="md:col-span-6 flex items-center justify-center gap-2.5 text-center">
+              <svg class="w-6 h-6 text-gold hidden sm:block shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2l2.4 5.2L20 9.5l-4.2 3.8L17 19l-5-2.8L7 19l1.2-5.7L4 9.5l5.6-2.3L12 2z" opacity="0.85"/>
+              </svg>
+              <div data-field="p1.mainBanner" contenteditable="true" data-placeholder="॥ માંગલિક પ્રસંગો ॥"
+                class="text-maroon font-bold text-[1.75em] sm:text-[1.95em] tracking-wide px-3 py-0.5"></div>
+              <svg class="w-6 h-6 text-gold hidden sm:block shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2l2.4 5.2L20 9.5l-4.2 3.8L17 19l-5-2.8L7 19l1.2-5.7L4 9.5l5.6-2.3L12 2z" opacity="0.85"/>
+              </svg>
+            </div>
+
+            <div class="md:col-span-3 flex flex-col items-center md:items-end text-center md:text-right">
+              <div class="flex items-center gap-2">
+                <div data-field="p1.mantraRight" contenteditable="true" data-placeholder="॥ શ્રી રામચંદ્રાય નમ: ॥"
+                  class="text-maroon font-bold text-[0.95em] px-1.5 py-0.5"></div>
+                <span class="w-7 h-7 rounded-full bg-maroon/10 border border-gold/60 flex items-center justify-center text-maroon text-sm shrink-0" aria-hidden="true">卐</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ROW 1: 4 EVENT CARDS SIDE-BY-SIDE -->
+          <div id="row1-events" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5">
+            <!-- Rendered dynamically from state -->
+          </div>
+
+          <!-- OPTIONAL EVENT NOTE BANNER (e.g. નોંધ: વાસણ પ્રથા બંધ છે.) -->
+          <div id="event-note-wrap" class="hidden mt-3.5 flex items-center justify-center gap-2">
+            <div class="inline-flex items-center gap-2 rounded-full bg-maroon/[0.06] border border-maroon/25 px-4 py-1 text-center">
+              <div data-field="p1.eventNote" contenteditable="true" data-placeholder="નોંધ લખો..."
+                class="text-maroon font-bold text-[0.95em] px-1"></div>
+              <button type="button" onclick="clearOptionalField('p1.eventNote')" title="નોંધ દૂર કરો"
+                class="edit-only w-5 h-5 rounded-full flex items-center justify-center text-maroon hover:bg-maroon hover:text-white text-xs font-bold transition-colors">×</button>
+            </div>
+          </div>
+
+          <!-- ROW 2: 3-COLUMN GRID -->
+          <div class="grid grid-cols-1 lg:grid-cols-[22%_1fr_22%] gap-4 mt-6 items-start">
+
+            <!-- LEFT COLUMN: જાન પ્રસ્થાન + ટહુકો -->
+            <div class="flex flex-col gap-4">
+              <div class="rounded-2xl border border-gold/70 bg-gradient-to-b from-gold-light/25 to-paper p-3.5 text-center shadow-sm">
+                <div data-field="p1.jaanPrasthan.title" contenteditable="true" data-placeholder="॥ જાન પ્રસ્થાન ॥"
+                  class="text-maroon font-bold text-[1.08em] mb-1.5 px-1"></div>
+                <div data-field="p1.jaanPrasthan.details" contenteditable="true" data-placeholder="તિથિ અને સમય..."
+                  class="multiline-field text-ink text-[0.92em] leading-relaxed px-1"></div>
+                <div class="my-2 border-t border-gold/40 w-2/3 mx-auto"></div>
+                <div data-field="p1.jaanPrasthan.host" contenteditable="true" data-placeholder="નામ..."
+                  class="multiline-field text-maroon-dark font-semibold text-[0.92em] px-1"></div>
+              </div>
+
+              <div class="rounded-2xl border border-maroon/25 bg-maroon/[0.03] p-3.5 text-center shadow-sm">
+                <div data-field="p1.tahuko.title" contenteditable="true" data-placeholder="॥ ટહુકો ॥"
+                  class="text-maroon font-bold text-[1.05em] mb-2 px-1"></div>
+                <div data-field="p1.tahuko.verse" contenteditable="true" data-placeholder="ટહુકો લખો..."
+                  class="multiline-field text-ink text-[0.9em] leading-relaxed px-1"></div>
+              </div>
+            </div>
+
+            <!-- CENTER COLUMN: દર્શનાભિલાષી -->
+            <div class="rounded-2xl border border-gold/60 bg-paper/90 p-3.5 sm:p-4 shadow-sm">
+              <div class="flex justify-center mb-3.5">
+                <div class="inline-flex items-center gap-2 bg-maroon text-paper px-5 py-1 rounded-full shadow-sm border border-gold/70">
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-gold-light inline-block"></span>
+                  <div data-field="p1.darshanabhilashi.title" contenteditable="true" data-placeholder="॥ દર્શનાભિલાષી ॥"
+                    class="font-bold text-[1.05em] tracking-wide px-1 focus:text-ink"></div>
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-gold-light inline-block"></span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2">
+                <div>
+                  <ul id="list-darshan-left" data-list-path="p1.darshanabhilashi.left" class="name-list space-y-1 min-h-[32px] rounded-xl p-1 transition-colors"></ul>
+                  <button type="button" onclick="addListItem('p1.darshanabhilashi.left')"
+                    class="edit-only mt-2 w-full py-1 px-2.5 rounded-lg border border-dashed border-maroon/40 text-maroon hover:bg-maroon/5 text-xs font-semibold transition-colors">
+                    + નામ ઉમેરો
+                  </button>
+                </div>
+                <div>
+                  <ul id="list-darshan-right" data-list-path="p1.darshanabhilashi.right" class="name-list space-y-1 min-h-[32px] rounded-xl p-1 transition-colors"></ul>
+                  <button type="button" onclick="addListItem('p1.darshanabhilashi.right')"
+                    class="edit-only mt-2 w-full py-1 px-2.5 rounded-lg border border-dashed border-maroon/40 text-maroon hover:bg-maroon/5 text-xs font-semibold transition-colors">
+                    + નામ ઉમેરો
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT COLUMN: હસ્ત મેળાપ -->
+            <div class="flex flex-col gap-4">
+              <div class="rounded-2xl border border-gold/70 bg-gradient-to-b from-gold-light/25 to-paper p-3.5 text-center shadow-sm">
+                <div data-field="p1.hastMelap.title" contenteditable="true" data-placeholder="॥ હસ્ત મેળાપ ॥"
+                  class="text-maroon font-bold text-[1.08em] mb-1.5 px-1"></div>
+                <div data-field="p1.hastMelap.details" contenteditable="true" data-placeholder="તિથિ અને સમય..."
+                  class="multiline-field text-ink text-[0.92em] leading-relaxed px-1"></div>
+                <div class="my-2 border-t border-gold/40 w-2/3 mx-auto"></div>
+                <div data-field="p1.hastMelap.host" contenteditable="true" data-placeholder="નામ..."
+                  class="multiline-field text-maroon-dark font-semibold text-[0.92em] leading-relaxed px-1"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ROW 3: ભાણેજ પક્ષ & મોસાળ પક્ષ -->
+          <div class="grid grid-cols-1 lg:grid-cols-[65%_1fr] gap-4 mt-6 items-start">
+
+            <!-- LEFT SECTION: ભાણેજ પક્ષ -->
+            <div class="rounded-2xl border border-gold/60 bg-paper/90 p-3.5 sm:p-4 shadow-sm">
+              <div class="flex justify-center mb-3">
+                <div class="inline-flex items-center gap-2 bg-maroon text-paper px-5 py-1 rounded-full shadow-sm border border-gold/70">
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-gold-light inline-block"></span>
+                  <div data-field="p1.bhanej.title" contenteditable="true" data-placeholder="॥ ભાણેજ પક્ષ ॥"
+                    class="font-bold text-[1.02em] tracking-wide px-1 focus:text-ink"></div>
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-gold-light inline-block"></span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
+                <div>
+                  <div data-field="p1.bhanej.sub1Title" contenteditable="true" data-placeholder="(ગામનું નામ)"
+                    class="text-center text-maroon font-bold text-[0.95em] mb-1.5 px-1"></div>
+                  <ul id="list-bhanej-sub1" data-list-path="p1.bhanej.sub1List" class="name-list space-y-1 min-h-[32px] rounded-xl p-1 transition-colors"></ul>
+                  <button type="button" onclick="addListItem('p1.bhanej.sub1List')"
+                    class="edit-only mt-2 w-full py-1 px-2.5 rounded-lg border border-dashed border-maroon/40 text-maroon hover:bg-maroon/5 text-xs font-semibold transition-colors">
+                    + નામ ઉમેરો
+                  </button>
+                </div>
+                <div>
+                  <div data-field="p1.bhanej.sub2Title" contenteditable="true" data-placeholder="(ગામનું નામ)"
+                    class="text-center text-maroon font-bold text-[0.95em] mb-1.5 px-1"></div>
+                  <ul id="list-bhanej-sub2" data-list-path="p1.bhanej.sub2List" class="name-list space-y-1 min-h-[32px] rounded-xl p-1 transition-colors"></ul>
+                  <button type="button" onclick="addListItem('p1.bhanej.sub2List')"
+                    class="edit-only mt-2 w-full py-1 px-2.5 rounded-lg border border-dashed border-maroon/40 text-maroon hover:bg-maroon/5 text-xs font-semibold transition-colors">
+                    + નામ ઉમેરો
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT SECTION: મોસાળ પક્ષ -->
+            <div class="rounded-2xl border border-gold/60 bg-paper/90 p-3.5 sm:p-4 shadow-sm">
+              <div class="flex justify-center mb-3">
+                <div class="inline-flex items-center gap-2 bg-maroon text-paper px-5 py-1 rounded-full shadow-sm border border-gold/70">
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-gold-light inline-block"></span>
+                  <div data-field="p1.mosal.title" contenteditable="true" data-placeholder="॥ મોસાળ પક્ષ ॥"
+                    class="font-bold text-[1.02em] tracking-wide px-1 focus:text-ink"></div>
+                  <span class="w-2.5 h-2.5 rounded-full border-2 border-gold-light inline-block"></span>
+                </div>
+              </div>
+
+              <ul id="list-mosal" data-list-path="p1.mosal.list" class="name-list space-y-1 min-h-[32px] rounded-xl p-1 transition-colors"></ul>
+              <button type="button" onclick="addListItem('p1.mosal.list')"
+                class="edit-only mt-2 w-full py-1 px-2.5 rounded-lg border border-dashed border-maroon/40 text-maroon hover:bg-maroon/5 text-xs font-semibold transition-colors">
+                + નામ ઉમેરો
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- DECORATIVE FOLD DIVIDER                                           -->
+      <!-- ================================================================= -->
+      <div class="fold-divider-wrap relative py-2">
+        <div class="fold-divider h-5 w-full flex items-center justify-center relative">
+          <div class="w-full border-t border-dashed border-maroon/35"></div>
+          <span class="absolute bg-paper px-3 py-0.5 rounded-full border border-gold/70 text-[11px] font-semibold text-maroon/80 shadow-sm">
+            ✦ કંકોત્રી ગડી (પાનું ૧ / પાનું ૨) ✦
+          </span>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- PAGE 2: BOTTOM HALF OF KANKOTRI (મુખ્ય નિમંત્રણ અને સ્નેહાધીન)    -->
+      <!-- ================================================================= -->
+      <section class="kankotri-page page-break-before p-3 sm:p-6 md:p-8 relative">
+        <div class="border-2 border-gold/75 rounded-2xl p-3 sm:p-5 md:p-6 relative bg-paper/50">
+
+          <!-- Corner Decorative Motifs -->
+          <svg class="w-7 h-7 text-gold/70 absolute top-2 left-2 pointer-events-none" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M2 16V4a2 2 0 012-2h12M6 12V6h6" />
+          </svg>
+          <svg class="w-7 h-7 text-gold/70 absolute top-2 right-2 pointer-events-none rotate-90" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M2 16V4a2 2 0 012-2h12M6 12V6h6" />
+          </svg>
+          <svg class="w-7 h-7 text-gold/70 absolute bottom-2 left-2 pointer-events-none -rotate-90" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M2 16V4a2 2 0 012-2h12M6 12V6h6" />
+          </svg>
+          <svg class="w-7 h-7 text-gold/70 absolute bottom-2 right-2 pointer-events-none rotate-180" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M2 16V4a2 2 0 012-2h12M6 12V6h6" />
+          </svg>
+
+          <!-- TOP SHLOKA / MANTRA ROW -->
+          <div class="grid grid-cols-1 md:grid-cols-12 items-center gap-2 pb-3.5 border-b border-gold/50 text-center">
+            <div class="md:col-span-3 md:text-left">
+              <div data-field="p2.shlokaLeft" contenteditable="true" data-placeholder="॥ શ્રી મહાકાળી નમ: ॥"
+                class="text-maroon font-bold text-[0.9em] px-1.5 py-0.5 inline-block"></div>
+            </div>
+            <div class="md:col-span-6">
+              <div data-field="p2.shlokaCenter" contenteditable="true" data-placeholder="પ્રાર્થના શ્લોક..."
+                class="text-maroon-dark font-semibold text-[0.92em] px-2 py-0.5"></div>
+            </div>
+            <div class="md:col-span-3 md:text-right">
+              <div data-field="p2.shlokaRight" contenteditable="true" data-placeholder="॥ શ્રી લોહંગાય નમ: ॥"
+                class="text-maroon font-bold text-[0.9em] px-1.5 py-0.5 inline-block"></div>
+            </div>
+          </div>
+
+          <!-- MAIN INVITATION BLOCK -->
+          <div class="max-w-4xl mx-auto mt-5 mb-6 px-1 sm:px-4">
+            <div class="mb-2 pl-2 sm:pl-10">
+              <div data-field="p2.salutation" contenteditable="true" data-placeholder="સ્નેહી સ્વજન શ્રી,"
+                class="text-maroon font-bold text-[1.05em] inline-block px-1.5 py-0.5"></div>
+            </div>
+
+            <div data-field="p2.introPara" contenteditable="true" data-placeholder="નિમંત્રણ પ્રસ્તાવના..."
+              class="multiline-field text-center text-ink text-[1em] leading-loose px-2 py-1"></div>
+
+            <!-- Highlighted Groom & Bride Row -->
+            <div class="my-5 py-4 px-4 rounded-2xl bg-gradient-to-r from-maroon/[0.04] via-gold-light/40 to-maroon/[0.04] border border-gold/60 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-8">
+              <div data-field="p2.groomName" contenteditable="true" data-placeholder="ચિ. વરનું નામ"
+                class="text-maroon font-bold text-[1.75em] sm:text-[2em] tracking-wide px-3 py-1 text-center"></div>
+
+              <div class="flex flex-col items-center justify-center text-center">
+                <div data-field="p2.weddingConnector" contenteditable="true" data-placeholder="ના શુભ લગ્ન"
+                  class="text-maroon-dark font-bold text-[1.05em] px-2 py-0.5"></div>
+                <div class="flex items-center gap-2 text-gold mt-1" aria-hidden="true">
+                  <span class="w-8 h-[1.5px] bg-gold"></span>
+                  <svg class="w-6 h-6 text-maroon/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6.5-4.35-8.5-8.25C1.9 9.6 3.7 6 7.2 6c2 0 3.4 1.1 4.8 2.6C13.4 7.1 14.8 6 16.8 6c3.5 0 5.3 3.6 3.7 6.75C18.5 16.65 12 21 12 21z" />
+                  </svg>
+                  <span class="w-8 h-[1.5px] bg-gold"></span>
+                </div>
+              </div>
+
+              <div data-field="p2.brideName" contenteditable="true" data-placeholder="ચિ. કન્યાનું નામ"
+                class="text-maroon font-bold text-[1.75em] sm:text-[2em] tracking-wide px-3 py-1 text-center"></div>
+            </div>
+
+            <div data-field="p2.closingPara" contenteditable="true" data-placeholder="લગ્ન તારીખ અને આમંત્રણ વિગત..."
+              class="multiline-field text-center text-ink text-[1em] leading-loose px-2 py-1"></div>
+          </div>
+
+          <!-- OPTIONAL FAMILY WELCOME BANNER (e.g. દુધરેજીયા પરિવાર / આપના આગમનની પ્રતિક્ષામાં...) -->
+          <div id="family-banner-wrap" class="hidden max-w-2xl mx-auto mb-4 text-center">
+            <div class="inline-flex items-start justify-center gap-2 rounded-2xl bg-gradient-to-r from-maroon/[0.04] via-gold-light/35 to-maroon/[0.04] border border-gold/60 px-5 py-2">
+              <div data-field="p2.familyBanner" contenteditable="true" data-placeholder="પરિવારનું નામ અને આવકાર..."
+                class="multiline-field text-maroon font-bold text-[1.08em] leading-snug px-1"></div>
+              <button type="button" onclick="clearOptionalField('p2.familyBanner')" title="દૂર કરો"
+                class="edit-only w-5 h-5 rounded-full flex items-center justify-center text-maroon hover:bg-maroon hover:text-white text-xs font-bold transition-colors shrink-0 mt-0.5">×</button>
+            </div>
+          </div>
+
+          <!-- BOTTOM 3-COLUMN SECTION -->
+          <div class="grid grid-cols-1 lg:grid-cols-[23%_1fr_23%] gap-4 mt-4 items-end">
+
+            <!-- LEFT COLUMN: શુભ સ્થળ + Google Maps Location QR -->
+            <div class="rounded-2xl border border-gold/70 bg-gradient-to-b from-gold-light/20 to-paper p-3.5 text-center shadow-sm">
+              <div data-field="p2.shubhSthal.title" contenteditable="true" data-placeholder="॥ શુભ સ્થળ ॥"
+                class="text-maroon font-bold text-[1.08em] mb-2 pb-1 border-b border-gold/40 px-1"></div>
+              <div data-field="p2.shubhSthal.content" contenteditable="true" data-placeholder="સરનામું અને મોબાઈલ નંબર..."
+                class="multiline-field text-ink text-[0.9em] leading-relaxed px-1"></div>
+
+              <!-- Dynamic Google Maps QR Code Slot for શુભ સ્થળ -->
+              <div id="qr-slot-shubh" class="mt-3"></div>
+            </div>
+
+            <!-- CENTER COLUMN: લી. સ્નેહાધીન -->
+            <div class="rounded-2xl border border-gold/60 bg-paper/90 p-3.5 sm:p-4 shadow-sm self-stretch">
+              <div class="flex justify-center mb-3">
+                <div data-field="p2.snehadhin.title" contenteditable="true" data-placeholder="॥ લી. સ્નેહાધીન ॥"
+                  class="text-maroon font-bold text-[1.15em] tracking-wide px-3 py-0.5 border-b-2 border-gold/70"></div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2">
+                <div>
+                  <ul id="list-snehadhin-left" data-list-path="p2.snehadhin.left" class="name-list space-y-1 min-h-[32px] rounded-xl p-1 transition-colors"></ul>
+                  <button type="button" onclick="addListItem('p2.snehadhin.left')"
+                    class="edit-only mt-2 w-full py-1 px-2.5 rounded-lg border border-dashed border-maroon/40 text-maroon hover:bg-maroon/5 text-xs font-semibold transition-colors">
+                    + નામ ઉમેરો
+                  </button>
+                </div>
+                <div>
+                  <ul id="list-snehadhin-right" data-list-path="p2.snehadhin.right" class="name-list space-y-1 min-h-[32px] rounded-xl p-1 transition-colors"></ul>
+                  <button type="button" onclick="addListItem('p2.snehadhin.right')"
+                    class="edit-only mt-2 w-full py-1 px-2.5 rounded-lg border border-dashed border-maroon/40 text-maroon hover:bg-maroon/5 text-xs font-semibold transition-colors">
+                    + નામ ઉમેરો
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT COLUMN: લગ્ન સ્થળ + Google Maps Location QR -->
+            <div class="rounded-2xl border border-gold/70 bg-gradient-to-b from-gold-light/20 to-paper p-3.5 text-center shadow-sm">
+              <div data-field="p2.lagnaSthal.title" contenteditable="true" data-placeholder="॥ લગ્ન સ્થળ ॥"
+                class="text-maroon font-bold text-[1.08em] mb-2 pb-1 border-b border-gold/40 px-1"></div>
+              <div data-field="p2.lagnaSthal.content" contenteditable="true" data-placeholder="લગ્ન સ્થળનું સરનામું..."
+                class="multiline-field text-ink text-[0.9em] leading-relaxed px-1"></div>
+
+              <!-- Dynamic Google Maps QR Code Slot for લગ્ન સ્થળ -->
+              <div id="qr-slot-lagna" class="mt-3"></div>
+            </div>
+
+          </div>
+
+          <!-- OPTIONAL PRINTER / MUDRAK FOOTER -->
+          <div id="printer-info-wrap" class="hidden mt-4 pt-2.5 border-t border-gold/40 flex items-center justify-center sm:justify-end gap-2">
+            <div data-field="p2.printerInfo" contenteditable="true" data-placeholder="મુદ્રક વિગત..."
+              class="text-[0.78em] text-ink/70 font-medium px-1.5"></div>
+            <button type="button" onclick="clearOptionalField('p2.printerInfo')" title="મુદ્રક વિગત દૂર કરો"
+              class="edit-only w-5 h-5 rounded-full flex items-center justify-center text-maroon hover:bg-maroon hover:text-white text-xs font-bold transition-colors">×</button>
+          </div>
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: COPY GUJARATI MEMO TEXT                                      -->
+  <!-- ===================================================================== -->
+  <div id="memo-modal" class="no-print hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 font-ui">
+    <div class="bg-paper rounded-2xl shadow-2xl border-2 border-gold w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="bg-maroon text-paper px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h2 class="font-bold text-base flex items-center gap-2">
+            <span>📋</span>
+            <span>ગુજરાતી કંકોત્રી મેમો ટેક્સ્ટ (WhatsApp / Printer Ready)</span>
+          </h2>
+          <p class="text-xs text-gold-light/90">Clean formatted plain text reflecting all your latest edits &amp; Google Maps links</p>
+        </div>
+        <button type="button" onclick="closeMemoModal()" class="w-8 h-8 rounded-full hover:bg-white/15 flex items-center justify-center text-lg" aria-label="Close">✕</button>
+      </div>
+
+      <div class="p-4 flex-1 overflow-hidden flex flex-col">
+        <textarea id="memo-output-textarea" readonly rows="16"
+          class="w-full flex-1 p-3.5 rounded-xl border-2 border-gold/50 bg-white text-ink font-gujarati text-sm leading-relaxed focus:outline-none focus:border-maroon resize-none"></textarea>
+      </div>
+
+      <div class="px-5 py-3.5 bg-parchment/80 border-t border-gold/40 flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onclick="downloadMemoTxt()"
+          class="px-3.5 py-2 rounded-xl bg-white hover:bg-gold-light/40 text-maroon border border-gold/70 text-xs font-semibold flex items-center gap-1.5">
+          <span>📄</span> Download .txt
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeMemoModal()"
+            class="px-4 py-2 rounded-xl bg-white hover:bg-gray-100 text-ink border border-gray-300 text-xs font-semibold">
+            Close
+          </button>
+          <button type="button" onclick="copyMemoToClipboard()"
+            class="px-5 py-2 rounded-xl bg-maroon hover:bg-maroon-dark text-paper text-xs font-bold shadow-sm flex items-center gap-1.5">
+            <span>📋</span> Copy All Text
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: CONFIRMATION DIALOG (Replaces browser confirm())             -->
+  <!-- ===================================================================== -->
+  <div id="confirm-modal" class="no-print hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 font-ui">
+    <div class="bg-paper rounded-2xl shadow-2xl border-2 border-gold w-full max-w-md overflow-hidden">
+      <div class="bg-maroon text-paper px-5 py-3.5 flex items-center justify-between">
+        <h2 id="confirm-modal-title" class="font-bold text-base">Confirm Action</h2>
+        <button type="button" onclick="closeConfirmModal()" class="w-7 h-7 rounded-full hover:bg-white/15 flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-5">
+        <p id="confirm-modal-msg" class="text-sm text-ink leading-relaxed"></p>
+      </div>
+      <div class="px-5 py-3 bg-parchment/70 border-t border-gold/40 flex justify-end gap-2">
+        <button type="button" onclick="closeConfirmModal()"
+          class="px-4 py-2 rounded-xl bg-white hover:bg-gray-100 text-ink border border-gray-300 text-xs font-semibold">
+          Cancel
+        </button>
+        <button id="confirm-modal-ok" type="button" onclick="executeConfirmedAction()"
+          class="px-4 py-2 rounded-xl bg-maroon hover:bg-maroon-dark text-paper text-xs font-bold shadow-sm">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: UPLOAD / PASTE NEW KANKOTRI TEXT IMPORTER                    -->
+  <!-- ===================================================================== -->
+  <div id="import-modal" class="no-print hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 font-ui">
+    <div class="bg-paper rounded-2xl shadow-2xl border-2 border-gold w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-maroon text-paper px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h2 class="font-bold text-base flex items-center gap-2">
+            <span>📥</span>
+            <span>નવી કંકોત્રીનું ટેક્સ્ટ ઉમેરો / અપલોડ કરો (Import Kankotri)</span>
+          </h2>
+          <p class="text-xs text-gold-light/90">Paste extracted Gujarati text (Markdown or plain memo) or upload a .txt, .md, or .json file</p>
+        </div>
+        <button type="button" onclick="closeImportModal()" class="w-8 h-8 rounded-full hover:bg-white/15 flex items-center justify-center text-lg" aria-label="Close">✕</button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="px-5 pt-3 bg-parchment/70 border-b border-gold/40 flex items-center gap-2">
+        <button id="tab-btn-paste" type="button" onclick="switchImportTab('paste')"
+          class="px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold border-b-2 border-maroon bg-paper text-maroon transition-all">
+          📋 Paste Extracted Text
+        </button>
+        <button id="tab-btn-upload" type="button" onclick="switchImportTab('upload')"
+          class="px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold border-b-2 border-transparent text-ink/70 hover:text-maroon transition-all">
+          📁 Upload File (.txt, .md, .json)
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-4 sm:p-5 flex-1 overflow-y-auto space-y-4">
+
+        <!-- TAB 1: PASTE EXTRACTED TEXT -->
+        <div id="import-tab-paste" class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label for="import-textarea" class="text-xs font-semibold text-ink">
+              અહીં ગુજરાતી કંકોત્રીનું ટેક્સ્ટ પેસ્ટ કરો (Supports headings like <code class="bg-gold-light/60 px-1 rounded">॥ દર્શનાભિલાષી ॥</code>, bullets <code class="bg-gold-light/60 px-1 rounded">*</code> or <code class="bg-gold-light/60 px-1 rounded">•</code>):
+            </label>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="loadExampleIntoImporter()"
+                class="px-2.5 py-1 rounded-lg bg-gold-light/70 hover:bg-gold-light text-maroon-dark text-xs font-semibold border border-gold/60 transition-colors">
+                ✨ Load Current Text as Example
+              </button>
+              <button type="button" onclick="clearImporterText()"
+                class="px-2.5 py-1 rounded-lg bg-white hover:bg-gray-100 text-ink text-xs font-medium border border-gray-300 transition-colors">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <textarea id="import-textarea" rows="10"
+            placeholder="અહીં નવી કંકોત્રીનું એક્સટ્રેક્ટ કરેલું ગુજરાતી ટેક્સ્ટ પેસ્ટ કરો...&#10;&#10;ઉદાહરણ:&#10;### ॥ માંગલિક પ્રસંગો ॥&#10;* **॥ ગીત ગુંજન ॥** ...&#10;### ॥ દર્શનાભિલાષી ॥&#10;* શ્રી ...&#10;### ॥ લી. સ્નેહાધીન ॥&#10;* શ્રી ..."
+            class="w-full p-3.5 rounded-xl border-2 border-gold/60 bg-white text-ink font-gujarati text-sm leading-relaxed focus:outline-none focus:border-maroon resize-y"></textarea>
+        </div>
+
+        <!-- TAB 2: UPLOAD FILE -->
+        <div id="import-tab-upload" class="hidden space-y-3">
+          <div id="file-dropzone"
+            class="rounded-2xl border-2 border-dashed border-gold bg-white/80 hover:bg-gold-light/20 transition-all p-7 text-center cursor-pointer flex flex-col items-center justify-center gap-2.5">
+            <div class="w-12 h-12 rounded-2xl bg-maroon/10 text-maroon flex items-center justify-center text-2xl">📄</div>
+            <div class="text-sm font-bold text-maroon">Drag &amp; drop a Kankotri file here</div>
+            <div class="text-xs text-ink/75">Supports <strong>.txt</strong>, <strong>.md</strong> (extracted Gujarati text) or <strong>.json</strong> (saved Kankotri draft)</div>
+            <button type="button" onclick="event.stopPropagation(); document.getElementById('import-file-input').click();"
+              class="mt-1 px-4 py-2 rounded-xl bg-maroon hover:bg-maroon-dark text-paper text-xs font-bold shadow-sm transition-all">
+              📂 Choose File (.txt, .md, .json)
+            </button>
+            <input id="import-file-input" type="file" accept=".txt,.md,.json,text/plain,text/markdown,application/json" class="hidden" onchange="handleImportFileSelection(event)" />
+          </div>
+
+          <div id="uploaded-file-status" class="hidden rounded-xl bg-emerald-50 border border-emerald-300 px-3.5 py-2.5 text-xs text-emerald-900 flex items-center justify-between gap-2">
+            <span id="uploaded-file-name" class="font-semibold"></span>
+            <button type="button" onclick="switchImportTab('paste')" class="underline font-bold text-maroon">View / Edit Text</button>
+          </div>
+        </div>
+
+        <!-- LIVE DETECTION PREVIEW -->
+        <div class="rounded-xl bg-parchment/80 border border-gold/60 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-maroon">Live Detection Preview</span>
+            <label id="import-merge-wrap" class="inline-flex items-center gap-1.5 text-xs text-ink cursor-pointer select-none">
+              <input id="import-keep-missing" type="checkbox" class="rounded border-gold text-maroon focus:ring-maroon" />
+              <span>Keep existing text for sections not found</span>
+            </label>
+          </div>
+          <div id="import-preview-badges" class="flex flex-wrap items-center gap-1.5 text-xs text-ink/70">
+            <span>Paste text or upload a file above to preview detected Gujarati sections...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3.5 bg-parchment/80 border-t border-gold/40 flex flex-wrap items-center justify-between gap-2">
+        <span class="text-[11px] text-ink/70">Tip: You can always click <strong>↩ Undo</strong> after importing.</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeImportModal()"
+            class="px-4 py-2 rounded-xl bg-white hover:bg-gray-100 text-ink border border-gray-300 text-xs font-semibold">
+            Cancel
+          </button>
+          <button id="btn-apply-import" type="button" onclick="applyImportedKankotri()" disabled
+            class="px-5 py-2 rounded-xl bg-maroon hover:bg-maroon-dark disabled:opacity-45 disabled:cursor-not-allowed text-paper text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">
+            <span>✨ Import &amp; Apply to Kankotri</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: GOOGLE MAPS LOCATION QR CODE / BARCODE BUILDER               -->
+  <!-- ===================================================================== -->
+  <div id="map-modal" class="no-print hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 font-ui">
+    <div class="bg-paper rounded-2xl shadow-2xl border-2 border-gold w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-maroon text-paper px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h2 class="font-bold text-base flex items-center gap-2">
+            <span>📍</span>
+            <span>Google Maps લોકેશન QR / બારકોડ (Location Scanner)</span>
+          </h2>
+          <p class="text-xs text-gold-light/90">Paste a Google Maps link, GPS coordinates, or address to display a scannable QR code on the Kankotri</p>
+        </div>
+        <button type="button" onclick="closeMapModal()" class="w-8 h-8 rounded-full hover:bg-white/15 flex items-center justify-center text-lg" aria-label="Close">✕</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
+        <!-- Venue Selector -->
+        <div>
+          <label class="block text-xs font-bold text-maroon mb-1.5">સ્થળ પસંદ કરો (Select Venue Card):</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="map-tab-shubh" type="button" onclick="selectMapVenue('shubhSthal')"
+              class="px-3 py-2 rounded-xl border-2 border-maroon bg-maroon text-paper text-xs font-bold transition-all">
+              🏠 શુભ સ્થળ (Shubh Sthal)
+            </button>
+            <button id="map-tab-lagna" type="button" onclick="selectMapVenue('lagnaSthal')"
+              class="px-3 py-2 rounded-xl border-2 border-gold/60 bg-white text-ink hover:border-maroon text-xs font-bold transition-all">
+              💒 લગ્ન સ્થળ (Lagna Sthal)
+            </button>
+          </div>
+        </div>
+
+        <!-- Location Input -->
+        <div>
+          <label for="map-url-input" class="block text-xs font-bold text-ink mb-1">
+            Google Maps લિંક અથવા સરનામું (Maps Link, Coordinates, or Village/Address):
+          </label>
+          <input id="map-url-input" type="text"
+            placeholder="e.g. https://maps.app.goo.gl/... OR Panderi, Gir Gadhada, Gujarat"
+            class="w-full px-3.5 py-2.5 rounded-xl border-2 border-gold/60 bg-white text-ink text-sm focus:outline-none focus:border-maroon" />
+          <p class="text-[11px] text-ink/70 mt-1">
+            Tip: Copy "Share" link from Google Maps and paste here — or type any address/village name and we'll automatically create a Google Maps link!
+          </p>
+        </div>
+
+        <!-- Label & Style Row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="map-label-input" class="block text-xs font-bold text-ink mb-1">QR નીચેનું લખાણ (Caption):</label>
+            <input id="map-label-input" type="text"
+              placeholder="લોકેશન માટે સ્કેન કરો"
+              class="w-full px-3 py-2 rounded-xl border-2 border-gold/60 bg-white text-ink font-gujarati text-sm focus:outline-none focus:border-maroon" />
+          </div>
+          <div>
+            <label for="map-color-select" class="block text-xs font-bold text-ink mb-1">QR રંગ (Color Theme):</label>
+            <select id="map-color-select"
+              class="w-full px-3 py-2 rounded-xl border-2 border-gold/60 bg-white text-ink text-sm focus:outline-none focus:border-maroon">
+              <option value="#8b1a1a">Kankotri Maroon (#8b1a1a)</option>
+              <option value="#1a1a1a">Classic Black (#1a1a1a)</option>
+              <option value="#2c1810">Deep Ink Brown (#2c1810)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Live Scannable Preview Box -->
+        <div class="rounded-2xl border border-gold/70 bg-parchment/70 p-4 flex flex-col sm:flex-row items-center gap-4">
+          <div id="map-qr-preview" class="w-36 h-36 rounded-xl bg-white border-2 border-gold/70 p-2 flex items-center justify-center shrink-0 shadow-sm">
+            <span class="text-xs text-ink/50 text-center px-2">Enter a location above to generate QR</span>
+          </div>
+          <div class="flex-1 min-w-0 text-center sm:text-left space-y-2">
+            <div class="text-xs font-bold text-maroon">Scannable QR Preview</div>
+            <div id="map-resolved-url" class="text-[11px] text-ink/75 break-all bg-white/80 rounded-lg p-2 border border-gold/40">
+              No location link set yet.
+            </div>
+            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+              <a id="btn-test-map-link" href="#" target="_blank" rel="noopener noreferrer"
+                class="hidden px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors">
+                ↗ Test in Google Maps
+              </a>
+              <button id="btn-download-qr-svg" type="button" onclick="downloadCurrentVenueQR()"
+                class="hidden px-3 py-1.5 rounded-lg bg-white hover:bg-gold-light/40 text-maroon border border-gold text-xs font-semibold transition-colors">
+                ⬇ Download QR (.svg)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3.5 bg-parchment/80 border-t border-gold/40 flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-remove-map-qr" type="button" onclick="removeVenueMapQR()"
+          class="px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-maroon border border-red-200 text-xs font-semibold">
+          🗑️ Remove QR
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeMapModal()"
+            class="px-4 py-2 rounded-xl bg-white hover:bg-gray-100 text-ink border border-gray-300 text-xs font-semibold">
+            Cancel
+          </button>
+          <button type="button" onclick="saveVenueMapQR()"
+            class="px-5 py-2 rounded-xl bg-maroon hover:bg-maroon-dark text-paper text-xs font-bold shadow-sm flex items-center gap-1.5">
+            <span>✅ Save QR to Kankotri</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOAST NOTIFICATION (Replaces browser alert())                         -->
+  <!-- ===================================================================== -->
+  <div id="toast" class="no-print fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 font-ui">
+    <div class="bg-ink text-paper px-4 py-2.5 rounded-xl shadow-xl border border-gold/60 text-xs sm:text-sm font-medium flex items-center gap-2">
+      <span id="toast-icon">✅</span>
+      <span id="toast-text">Done</span>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- EMBEDDED JSON DATA (Active Draft — updated when downloading HTML)     -->
+  <!-- ===================================================================== -->
+  <script id="kankotri-initial-data" type="application/json">
+{
+  "draftId": "panderi_default_v2",
+  "p1": {
+    "mantraLeft": "શ્રી ગણેશાય નમ: ॥",
+    "mainBanner": "॥ માંગલિક પ્રસંગો ॥",
+    "mantraRight": "॥ શ્રી રામચંદ્રાય નમ: ॥",
+    "events": [
+      {
+        "title": "॥ ગીત ગુંજન ॥",
+        "details": "પોષ સુદ-૬ ને\nશુક્રવાર તા. ૧૫-૧-૨૦૧૬\nના રોજ સાંજે ૪.૦૦ કલાકે",
+        "host": "અ.સૌ. ભાવનાબેન જદુરામભાઈ"
+      },
+      {
+        "title": "॥ દાંડિયા રાસ ॥",
+        "details": "પોષ સુદ-૬ ને\nશુક્રવાર તા. ૧૫-૧-૨૦૧૬\nના રોજ સાંજે ૯.૦૦ કલાકે",
+        "host": "અ.સૌ. કાંતાબેન હરીરામભાઈ"
+      },
+      {
+        "title": "॥ મંડપ મુહુર્ત ॥",
+        "details": "પોષ સુદ-૭ ને\nશનિવાર તા. ૧૬-૧-૨૦૧૬\nના રોજ સવારે શુભ ચોઘડિયે",
+        "host": "અ.સૌ. હેમલતાબેન નંદરામભાઈ"
+      },
+      {
+        "title": "॥ ભોજન સમારંભ ॥",
+        "details": "પોષ સુદ-૭ ને\nશનિવાર તા. ૧૬-૧-૨૦૧૬\nના રોજ બપોરે ૧૧:૦૦ કલાકે",
+        "host": "અ.સૌ. ગંગાબેન ભીખારામભાઈ"
+      }
+    ],
+    "jaanPrasthan": {
+      "title": "॥ જાન પ્રસ્થાન ॥",
+      "details": "પોષ સુદ-૮ ને\nરવિવાર તા. ૧૭-૧-૨૦૧૬\nના રોજ સવારે ૬:૦૦ કલાકે",
+      "host": "ગ.સ્વ. બબીબેન તુલશીદાસજી"
+    },
+    "tahuko": {
+      "title": "॥ ટહુકો ॥",
+      "verse": "વાછલડી વિના કાન અધુરો,\nમાન વિના પ્રેમ અધુરો,\nફુલ વિના બગીચો અધુરો,\nમહેમાન વિના અવસર અધુરો....\nહર્ષાલી, પ્રિન્સ, જીયા....."
+    },
+    "darshanabhilashi": {
+      "title": "॥ દર્શનાભિલાષી ॥",
+      "left": [
+        "શ્રી ભરતદાસજી હરીરામજી ગોંડલીયા",
+        "શ્રી મહેશદાસજી ભીખારામજી ગોંડલીયા",
+        "શ્રી કિશનદાસજી હરીરામજી ગોંડલીયા",
+        "શ્રી યોગેશદાસજી ભીખારામજી ગોંડલીયા",
+        "શ્રી દીનેશદાસજી જદુરામજી ગોંડલીયા",
+        "શ્રી વિજયદાસજી જદુરામજી ગોંડલીયા",
+        "શ્રી અભિષેકદાસજી ભરતભાઈ ગોંડલીયા",
+        "શ્રી નીતીનદાસજી નંદરામજી ગોંડલીયા",
+        "શ્રી મિતુલકુમાર જીતેન્દ્રભાઈ ગોંડલીયા",
+        "શ્રી યશકુમાર મુકેશભાઈ ગોંડલીયા",
+        "શ્રી પાર્થકુમાર મહેશદાસજી ગોંડલીયા"
+      ],
+      "right": [
+        "અ.સૌ. ભારતીબેન ભરતદાસજી ગોંડલીયા",
+        "અ.સૌ. જલ્પાબેન મહેશદાસજી ગોંડલીયા",
+        "અ.સૌ. હિરલબેન કિશનદાસજી ગોંડલીયા",
+        "અ.સૌ. સુમિતાબેન યોગેશદાસજી ગોંડલીયા",
+        "અ.સૌ. જ્યોતિબેન દિનેશદાસજી ગોંડલીયા",
+        "અ.સૌ. જલ્પાબેન વિજયદાસજી ગોંડલીયા",
+        "શ્રી તૃષાલકુમાર મહેશદાસજી ગોંડલીયા",
+        "શ્રી ધ્રુવિકકુમાર કિશનદાસજી ગોંડલીયા",
+        "શ્રી અંકિતકુમાર ભરતદાસજી ગોંડલીયા",
+        "શ્રી હરદેવકુમાર દિનેશદાસજી ગોંડલીયા",
+        "શ્રી પ્રિન્સકુમાર કિશનદાસજી ગોંડલીયા"
+      ]
+    },
+    "hastMelap": {
+      "title": "॥ હસ્ત મેળાપ ॥",
+      "details": "પોષ સુદ-૮ ને\nરવિવાર તા. ૧૭-૧-૨૦૧૬\nના રોજ સવારે ૧૧:૦૦ કલાકે",
+      "host": "અ.સૌ. જુવુબેન દયારામજી\nઅ.સૌ. હંસાબેન ધીરૂભાઈ"
+    },
+    "bhanej": {
+      "title": "॥ ભાણેજ પક્ષ ॥",
+      "sub1Title": "(માલકનેશ)",
+      "sub1List": [
+        "શ્રી અમરદાસજી તુલશીદાસજી હરયાણી",
+        "સ્વ. ઘનશ્યામદાસજી તુલશીદાસજી હરયાણી",
+        "સ્વ. વલ્લભદાસજી તુલશીદાસજી હરયાણી",
+        "શ્રી રમેશકુમાર તુલશીદાસજી હરયાણી"
+      ],
+      "sub2Title": "(હેમાળ)",
+      "sub2List": [
+        "શ્રી ચીમનદાસજી દયારામજી દેશાણી",
+        "શ્રી હિંમતદાસજી દયારામજી દેશાણી",
+        "શ્રી અશ્વિનકુમાર દયારામજી દેશાણી",
+        "શ્રી સીતારામજી દયારામજી દેશાણી"
+      ]
+    },
+    "mosal": {
+      "title": "॥ મોસાળ પક્ષ ॥",
+      "list": [
+        "સ્વ. ભરતદાસજી ભીખારામજી દુધરેજીયા",
+        "શ્રી તુલશદાસજી ભીખારામજી દુધરેજીયા",
+        "શ્રી ગૌતમદાસજી ભીખારામજી દુધરેજીયા",
+        "શ્રી સીતારામજી ભીખારામજી દુધરેજીયા"
+      ]
+    }
+  },
+  "p2": {
+    "shlokaLeft": "॥ શ્રી મહાકાળી નમ: ॥",
+    "shlokaCenter": "રાખી તુજ માં વિશ્વાસ શુભ કાર્ય આરંભુ છું । સહાય કરજો શ્રી બ્રહ્માણી એવું હું પ્રાર્થુ છું. ॥",
+    "shlokaRight": "॥ શ્રી લોહંગાય નમ: ॥",
+    "salutation": "સ્નેહી સ્વજન શ્રી,",
+    "introPara": "સહર્ષ ખુશાલી સાથ જણાવવાનું કે અમારા ઈષ્ટદેવ શ્રી રામચંદ્રભગવાનની તેમજ શ્રી લોહંગરીબાપુ ની અસીમ કૃપાથી પાંડેરી નિવાસી અ.સૌ. હેમલતાબેન તથા શ્રી નંદરામજી મણીરામજી ગોંડલીયાના સુપુત્ર",
+    "groomName": "ચિ. હસમુખ",
+    "weddingConnector": "ના શુભ લગ્ન",
+    "brideName": "ચિ. નયના",
+    "closingPara": "ઓલવાણ નિવાસી ગ.સ્વ. મંજુલાબેન તથા સ્વ. ભરતદાસજી ભીખારામજી દુધરેજીયા ની સુપુત્રી સાથે સંવત ૨૦૭૨ના પોષ સુદ-૮ ને તા. ૧૭-૧-૨૦૧૬ ને રવિવાર ના રોજ આપ સૌ સ્નેહીજનોને સૌભાગ્ય તિલક થી હિંદુ વૈદિક મંત્રોના માંગલ્યકારી વાતાવરણમાં વ્હાલસોયા વરઘોડીયાની જીવન નૈયાને આશીષ છાયા પાથરવા આપને બાલભાવે નિમંત્રણ આપતા ધન્યતા અનુભવીએ છીએ",
+    "shubhSthal": {
+      "title": "॥ શુભ સ્થળ ॥",
+      "content": "શ્રી મણીરામજી આત્મારામજી ગોંડલીયા\nશ્રી નંદરામજી મણીરામજી ગોંડલીયા\nમુ. પાંડેરી, તા. ગીર-ગીરગઢડા\nજી. ગીર-સોમનાથ\nમો. ૯૯૧૩૦ ૦૫૨૭૨ / ૯૯૨૫૪ ૨૩૫૩૮\n૯૯૨૫૩ ૮૧૭૩૬ / ૯૯૨૪૭ ૩૩૯૨૩",
+      "mapUrl": "",
+      "mapLabel": "શુભ સ્થળ લોકેશન",
+      "mapColor": "#8b1a1a"
+    },
+    "snehadhin": {
+      "title": "॥ લી. સ્નેહાધીન ॥",
+      "left": [
+        "સ્વ. જુણારામજી લખમણદાસજી ગોંડલીયા",
+        "સ્વ. આત્મારામજી જુણારામજી ગોંડલીયા",
+        "શ્રી મણીરામજી આત્મારામજી ગોંડલીયા",
+        "શ્રી વજેરામજી આત્મારામજી ગોંડલીયા",
+        "શ્રી ભીખારામજી મણીરામજી ગોંડલીયા",
+        "શ્રી હરીરામજી મણીરામજી ગોંડલીયા",
+        "શ્રી જદુરામજી મણીરામજી ગોંડલીયા",
+        "શ્રી ભરતરામજી વજેરામજી ગોંડલીયા",
+        "શ્રી દિનેશરામજી વજેરામજી ગોંડલીયા",
+        "શ્રી પ્રેમભાઈ વજેરામજી ગોંડલીયા",
+        "શ્રી જીતેન્દ્રભાઈ વજેરામજી ગોંડલીયા",
+        "શ્રી મુકેશભાઈ વજેરામજી ગોંડલીયા"
+      ],
+      "right": [
+        "સ્વ. મોતીબા જુણારામજી ગોંડલીયા",
+        "સ્વ. મોંઘીબા આત્મારામજી ગોંડલીયા",
+        "સ્વ. રામબેન મણીરામજી ગોંડલીયા",
+        "સ્વ. મંજુલાબેન વજેરામજી ગોંડલીયા",
+        "અ.સૌ. લાભુબેન વજેરામજી ગોંડલીયા",
+        "અ.સૌ. ગંગાબેન ભીખારામજી ગોંડલીયા",
+        "અ.સૌ. કાંતાબેન હરીરામજી ગોંડલીયા",
+        "અ.સૌ. ભાવનાબેન જદુરામજી ગોંડલીયા",
+        "અ.સૌ. હંસાબેન ભરતભાઈ ગોંડલીયા",
+        "અ.સૌ. મયુરીબેન દિનેશભાઈ ગોંડલીયા",
+        "અ.સૌ. હર્ષિદાબેન પ્રેમભાઈ ગોંડલીયા",
+        "અ.સૌ. પ્રવિણાબેન જીતેન્દ્રભાઈ ગોંડલીયા",
+        "અ.સૌ. ભાવનાબેન મુકેશભાઈ ગોંડલીયા"
+      ]
+    },
+    "lagnaSthal": {
+      "title": "॥ લગ્ન સ્થળ ॥",
+      "content": "શ્રી ભીખારામજી પ્રભુદાસજી દુધરેજીયા\nસ્વ. ભરતદાસજી ભીખારામજી દુધરેજીયા\nમુ. ઓલવાણ, તા. ઉના\nજી. ગીર-સોમનાથ",
+      "mapUrl": "",
+      "mapLabel": "લગ્ન સ્થળ લોકેશન",
+      "mapColor": "#8b1a1a"
+    }
+  }
+}
+  </script>
+
+  <!-- Original Reference Backup (Used by "Reset to Original" even inside downloaded copies) -->
+  <script id="original-kankotri-data" type="application/json">
+{
+  "draftId": "panderi_default_v2",
+  "p1": {
+    "mantraLeft": "શ્રી ગણેશાય નમ: ॥",
+    "mainBanner": "॥ માંગલિક પ્રસંગો ॥",
+    "mantraRight": "॥ શ્રી રામચંદ્રાય નમ: ॥",
+    "events": [
+      {
+        "title": "॥ ગીત ગુંજન ॥",
+        "details": "પોષ સુદ-૬ ને\nશુક્રવાર તા. ૧૫-૧-૨૦૧૬\nના રોજ સાંજે ૪.૦૦ કલાકે",
+        "host": "અ.સૌ. ભાવનાબેન જદુરામભાઈ"
+      },
+      {
+        "title": "॥ દાંડિયા રાસ ॥",
+        "details": "પોષ સુદ-૬ ને\nશુક્રવાર તા. ૧૫-૧-૨૦૧૬\nના રોજ સાંજે ૯.૦૦ કલાકે",
+        "host": "અ.સૌ. કાંતાબેન હરીરામભાઈ"
+      },
+      {
+        "title": "॥ મંડપ મુહુર્ત ॥",
+        "details": "પોષ સુદ-૭ ને\nશનિવાર તા. ૧૬-૧-૨૦૧૬\nના રોજ સવારે શુભ ચોઘડિયે",
+        "host": "અ.સૌ. હેમલતાબેન નંદરામભાઈ"
+      },
+      {
+        "title": "॥ ભોજન સમારંભ ॥",
+        "details": "પોષ સુદ-૭ ને\nશનિવાર તા. ૧૬-૧-૨૦૧૬\nના રોજ બપોરે ૧૧:૦૦ કલાકે",
+        "host": "અ.સૌ. ગંગાબેન ભીખારામભાઈ"
+      }
+    ],
+    "jaanPrasthan": {
+      "title": "॥ જાન પ્રસ્થાન ॥",
+      "details": "પોષ સુદ-૮ ને\nરવિવાર તા. ૧૭-૧-૨૦૧૬\nના રોજ સવારે ૬:૦૦ કલાકે",
+      "host": "ગ.સ્વ. બબીબેન તુલશીદાસજી"
+    },
+    "tahuko": {
+      "title": "॥ ટહુકો ॥",
+      "verse": "વાછલડી વિના કાન અધુરો,\nમાન વિના પ્રેમ અધુરો,\nફુલ વિના બગીચો અધુરો,\nમહેમાન વિના અવસર અધુરો....\nહર્ષાલી, પ્રિન્સ, જીયા....."
+    },
+    "darshanabhilashi": {
+      "title": "॥ દર્શનાભિલાષી ॥",
+      "left": [
+        "શ્રી ભરતદાસજી હરીરામજી ગોંડલીયા",
+        "શ્રી મહેશદાસજી ભીખારામજી ગોંડલીયા",
+        "શ્રી કિશનદાસજી હરીરામજી ગોંડલીયા",
+        "શ્રી યોગેશદાસજી ભીખારામજી ગોંડલીયા",
+        "શ્રી દીનેશદાસજી જદુરામજી ગોંડલીયા",
+        "શ્રી વિજયદાસજી જદુરામજી ગોંડલીયા",
+        "શ્રી અભિષેકદાસજી ભરતભાઈ ગોંડલીયા",
+        "શ્રી નીતીનદાસજી નંદરામજી ગોંડલીયા",
+        "શ્રી મિતુલકુમાર જીતેન્દ્રભાઈ ગોંડલીયા",
+        "શ્રી યશકુમાર મુકેશભાઈ ગોંડલીયા",
+        "શ્રી પાર્થકુમાર મહેશદાસજી ગોંડલીયા"
+      ],
+      "right": [
+        "અ.સૌ. ભારતીબેન ભરતદાસજી ગોંડલીયા",
+        "અ.સૌ. જલ્પાબેન મહેશદાસજી ગોંડલીયા",
+        "અ.સૌ. હિરલબેન કિશનદાસજી ગોંડલીયા",
+        "અ.સૌ. સુમિતાબેન યોગેશદાસજી ગોંડલીયા",
+        "અ.સૌ. જ્યોતિબેન દિનેશદાસજી ગોંડલીયા",
+        "અ.સૌ. જલ્પાબેન વિજયદાસજી ગોંડલીયા",
+        "શ્રી તૃષાલકુમાર મહેશદાસજી ગોંડલીયા",
+        "શ્રી ધ્રુવિકકુમાર કિશનદાસજી ગોંડલીયા",
+        "શ્રી અંકિતકુમાર ભરતદાસજી ગોંડલીયા",
+        "શ્રી હરદેવકુમાર દિનેશદાસજી ગોંડલીયા",
+        "શ્રી પ્રિન્સકુમાર કિશનદાસજી ગોંડલીયા"
+      ]
+    },
+    "hastMelap": {
+      "title": "॥ હસ્ત મેળાપ ॥",
+      "details": "પોષ સુદ-૮ ને\nરવિવાર તા. ૧૭-૧-૨૦૧૬\nના રોજ સવારે ૧૧:૦૦ કલાકે",
+      "host": "અ.સૌ. જુવુબેન દયારામજી\nઅ.સૌ. હંસાબેન ધીરૂભાઈ"
+    },
+    "bhanej": {
+      "title": "॥ ભાણેજ પક્ષ ॥",
+      "sub1Title": "(માલકનેશ)",
+      "sub1List": [
+        "શ્રી અમરદાસજી તુલશીદાસજી હરયાણી",
+        "સ્વ. ઘનશ્યામદાસજી તુલશીદાસજી હરયાણી",
+        "સ્વ. વલ્લભદાસજી તુલશીદાસજી હરયાણી",
+        "શ્રી રમેશકુમાર તુલશીદાસજી હરયાણી"
+      ],
+      "sub2Title": "(હેમાળ)",
+      "sub2List": [
+        "શ્રી ચીમનદાસજી દયારામજી દેશાણી",
+        "શ્રી હિંમતદાસજી દયારામજી દેશાણી",
+        "શ્રી અશ્વિનકુમાર દયારામજી દેશાણી",
+        "શ્રી સીતારામજી દયારામજી દેશાણી"
+      ]
+    },
+    "mosal": {
+      "title": "॥ મોસાળ પક્ષ ॥",
+      "list": [
+        "સ્વ. ભરતદાસજી ભીખારામજી દુધરેજીયા",
+        "શ્રી તુલશદાસજી ભીખારામજી દુધરેજીયા",
+        "શ્રી ગૌતમદાસજી ભીખારામજી દુધરેજીયા",
+        "શ્રી સીતારામજી ભીખારામજી દુધરેજીયા"
+      ]
+    }
+  },
+  "p2": {
+    "shlokaLeft": "॥ શ્રી મહાકાળી નમ: ॥",
+    "shlokaCenter": "રાખી તુજ માં વિશ્વાસ શુભ કાર્ય આરંભુ છું । સહાય કરજો શ્રી બ્રહ્માણી એવું હું પ્રાર્થુ છું. ॥",
+    "shlokaRight": "॥ શ્રી લોહંગાય નમ: ॥",
+    "salutation": "સ્નેહી સ્વજન શ્રી,",
+    "introPara": "સહર્ષ ખુશાલી સાથ જણાવવાનું કે અમારા ઈષ્ટદેવ શ્રી રામચંદ્રભગવાનની તેમજ શ્રી લોહંગરીબાપુ ની અસીમ કૃપાથી પાંડેરી નિવાસી અ.સૌ. હેમલતાબેન તથા શ્રી નંદરામજી મણીરામજી ગોંડલીયાના સુપુત્ર",
+    "groomName": "ચિ. હસમુખ",
+    "weddingConnector": "ના શુભ લગ્ન",
+    "brideName": "ચિ. નયના",
+    "closingPara": "ઓલવાણ નિવાસી ગ.સ્વ. મંજુલાબેન તથા સ્વ. ભરતદાસજી ભીખારામજી દુધરેજીયા ની સુપુત્રી સાથે સંવત ૨૦૭૨ના પોષ સુદ-૮ ને તા. ૧૭-૧-૨૦૧૬ ને રવિવાર ના રોજ આપ સૌ સ્નેહીજનોને સૌભાગ્ય તિલક થી હિંદુ વૈદિક મંત્રોના માંગલ્યકારી વાતાવરણમાં વ્હાલસોયા વરઘોડીયાની જીવન નૈયાને આશીષ છાયા પાથરવા આપને બાલભાવે નિમંત્રણ આપતા ધન્યતા અનુભવીએ છીએ",
+    "shubhSthal": {
+      "title": "॥ શુભ સ્થળ ॥",
+      "content": "શ્રી મણીરામજી આત્મારામજી ગોંડલીયા\nશ્રી નંદરામજી મણીરામજી ગોંડલીયા\nમુ. પાંડેરી, તા. ગીર-ગીરગઢડા\nજી. ગીર-સોમનાથ\nમો. ૯૯૧૩૦ ૦૫૨૭૨ / ૯૯૨૫૪ ૨૩૫૩૮\n૯૯૨૫૩ ૮૧૭૩૬ / ૯૯૨૪૭ ૩૩૯૨૩",
+      "mapUrl": "",
+      "mapLabel": "શુભ સ્થળ લોકેશન",
+      "mapColor": "#8b1a1a"
+    },
+    "snehadhin": {
+      "title": "॥ લી. સ્નેહાધીન ॥",
+      "left": [
+        "સ્વ. જુણારામજી લખમણદાસજી ગોંડલીયા",
+        "સ્વ. આત્મારામજી જુણારામજી ગોંડલીયા",
+        "શ્રી મણીરામજી આત્મારામજી ગોંડલીયા",
+        "શ્રી વજેરામજી આત્મારામજી ગોંડલીયા",
+        "શ્રી ભીખારામજી મણીરામજી ગોંડલીયા",
+        "શ્રી હરીરામજી મણીરામજી ગોંડલીયા",
+        "શ્રી જદુરામજી મણીરામજી ગોંડલીયા",
+        "શ્રી ભરતરામજી વજેરામજી ગોંડલીયા",
+        "શ્રી દિનેશરામજી વજેરામજી ગોંડલીયા",
+        "શ્રી પ્રેમભાઈ વજેરામજી ગોંડલીયા",
+        "શ્રી જીતેન્દ્રભાઈ વજેરામજી ગોંડલીયા",
+        "શ્રી મુકેશભાઈ વજેરામજી ગોંડલીયા"
+      ],
+      "right": [
+        "સ્વ. મોતીબા જુણારામજી ગોંડલીયા",
+        "સ્વ. મોંઘીબા આત્મારામજી ગોંડલીયા",
+        "સ્વ. રામબેન મણીરામજી ગોંડલીયા",
+        "સ્વ. મંજુલાબેન વજેરામજી ગોંડલીયા",
+        "અ.સૌ. લાભુબેન વજેરામજી ગોંડલીયા",
+        "અ.સૌ. ગંગાબેન ભીખારામજી ગોંડલીયા",
+        "અ.સૌ. કાંતાબેન હરીરામજી ગોંડલીયા",
+        "અ.સૌ. ભાવનાબેન જદુરામજી ગોંડલીયા",
+        "અ.સૌ. હંસાબેન ભરતભાઈ ગોંડલીયા",
+        "અ.સૌ. મયુરીબેન દિનેશભાઈ ગોંડલીયા",
+        "અ.સૌ. હર્ષિદાબેન પ્રેમભાઈ ગોંડલીયા",
+        "અ.સૌ. પ્રવિણાબેન જીતેન્દ્રભાઈ ગોંડલીયા",
+        "અ.સૌ. ભાવનાબેન મુકેશભાઈ ગોંડલીયા"
+      ]
+    },
+    "lagnaSthal": {
+      "title": "॥ લગ્ન સ્થળ ॥",
+      "content": "શ્રી ભીખારામજી પ્રભુદાસજી દુધરેજીયા\nસ્વ. ભરતદાસજી ભીખારામજી દુધરેજીયા\nમુ. ઓલવાણ, તા. ઉના\nજી. ગીર-સોમનાથ",
+      "mapUrl": "",
+      "mapLabel": "લગ્ન સ્થળ લોકેશન",
+      "mapColor": "#8b1a1a"
+    }
+  }
+}
+  </script>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC (Self-contained Vanilla JS)                         -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // Global Application State
+      let kankotriState = null;
+      let currentMode = 'edit';
+      let currentScale = 1.0;
+      let saveTimer = null;
+      let toastTimer = null;
+      let pendingConfirmCallback = null;
+      let undoStack = [];
+      let pendingImportedJSON = null;
+      let pendingParsedPatch = null;
+      let activeMapVenue = 'shubhSthal';
+
+      // Active Pointer Drag-and-Drop State
+      let dragState = null;
+
+      // =====================================================================
+      // UTILITY HELPERS
+      // =====================================================================
+      function parseEmbeddedJSON(elementId) {
+        try {
+          const el = document.getElementById(elementId);
+          if (!el || !el.textContent.trim()) return null;
+          return JSON.parse(el.textContent);
+        } catch (err) {
+          console.warn('Could not parse JSON for #' + elementId, err);
+          return null;
+        }
+      }
+
+      function getByPath(obj, path) {
+        return path.split('.').reduce((acc, key) => (acc && acc[key] !== undefined ? acc[key] : undefined), obj);
+      }
+
+      function setByPath(obj, path, value) {
+        const keys = path.split('.');
+        let curr = obj;
+        for (let i = 0; i < keys.length - 1; i++) {
+          if (!curr[keys[i]] || typeof curr[keys[i]] !== 'object') {
+            curr[keys[i]] = {};
+          }
+          curr = curr[keys[i]];
+        }
+        curr[keys[keys.length - 1]] = value;
+      }
+
+      function escapeHTML(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function extractCleanText(el) {
+        return (el.innerText || el.textContent || '')
+          .replace(/\r\n/g, '\n')
+          .replace(/\n+$/, '');
+      }
+
+      function handlePlainTextPaste(e) {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+        if (document.queryCommandSupported && document.queryCommandSupported('insertText')) {
+          document.execCommand('insertText', false, text);
+        } else {
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount > 0) {
+            const range = sel.getRangeAt(0);
+            range.deleteContents();
+            range.insertNode(document.createTextNode(text));
+          }
+        }
+      }
+
+      function showToast(message, icon) {
+        const toast = document.getElementById('toast');
+        const textEl = document.getElementById('toast-text');
+        const iconEl = document.getElementById('toast-icon');
+        if (!toast || !textEl || !iconEl) return;
+
+        textEl.textContent = message;
+        iconEl.textContent = icon || '✅';
+        toast.classList.remove('opacity-0', 'translate-y-2');
+        toast.classList.add('opacity-100', 'translate-y-0');
+
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          toast.classList.remove('opacity-100', 'translate-y-0');
+        }, 2600);
+      }
+
+      function triggerFileDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // Map of state paths to their corresponding DOM <ul> element IDs
+      const LIST_ID_MAP = {
+        'p1.darshanabhilashi.left': 'list-darshan-left',
+        'p1.darshanabhilashi.right': 'list-darshan-right',
+        'p1.bhanej.sub1List': 'list-bhanej-sub1',
+        'p1.bhanej.sub2List': 'list-bhanej-sub2',
+        'p1.mosal.list': 'list-mosal',
+        'p2.snehadhin.left': 'list-snehadhin-left',
+        'p2.snehadhin.right': 'list-snehadhin-right'
+      };
+
+      // Ensure venue map fields and optional note/banner fields exist on all drafts
+      function normalizeState(state) {
+        if (!state || !state.p1 || !state.p2) return getBlankTemplate();
+        if (state.p1.eventNote === undefined) state.p1.eventNote = '';
+        if (state.p2.familyBanner === undefined) state.p2.familyBanner = '';
+        if (state.p2.printerInfo === undefined) state.p2.printerInfo = '';
+        if (!state.p2.shubhSthal) state.p2.shubhSthal = { title: '॥ શુભ સ્થળ ॥', content: '' };
+        if (!state.p2.lagnaSthal) state.p2.lagnaSthal = { title: '॥ લગ્ન સ્થળ ॥', content: '' };
+        if (state.p2.shubhSthal.mapUrl === undefined) state.p2.shubhSthal.mapUrl = '';
+        if (!state.p2.shubhSthal.mapLabel) state.p2.shubhSthal.mapLabel = 'શુભ સ્થળ લોકેશન';
+        if (!state.p2.shubhSthal.mapColor) state.p2.shubhSthal.mapColor = '#8b1a1a';
+        if (state.p2.lagnaSthal.mapUrl === undefined) state.p2.lagnaSthal.mapUrl = '';
+        if (!state.p2.lagnaSthal.mapLabel) state.p2.lagnaSthal.mapLabel = 'લગ્ન સ્થળ લોકેશન';
+        if (!state.p2.lagnaSthal.mapColor) state.p2.lagnaSthal.mapColor = '#8b1a1a';
+        return state;
+      }
+
+      // Blank Template for creating brand-new Kankotris
+      function getBlankTemplate() {
+        return {
+          draftId: 'blank_' + Date.now(),
+          p1: {
+            mantraLeft: 'શ્રી ગણેશાય નમ: ॥',
+            mainBanner: '॥ માંગલિક પ્રસંગો ॥',
+            mantraRight: '॥ શ્રી કુળદેવી નમ: ॥',
+            eventNote: '',
+            events: [
+              { title: '॥ ગીત ગુંજન ॥', details: 'તિથિ અને તારીખ\nસાંજે ૪:૦૦ કલાકે', host: 'અ.સૌ. નામ' },
+              { title: '॥ દાંડિયા રાસ ॥', details: 'તિથિ અને તારીખ\nરાત્રે ૯:૦૦ કલાકે', host: 'અ.સૌ. નામ' },
+              { title: '॥ મંડપ મુહુર્ત ॥', details: 'તિથિ અને તારીખ\nસવારે શુભ ચોઘડિયે', host: 'અ.સૌ. નામ' },
+              { title: '॥ ભોજન સમારંભ ॥', details: 'તિથિ અને તારીખ\nબપોરે ૧૧:૦૦ કલાકે', host: 'અ.સૌ. નામ' }
+            ],
+            jaanPrasthan: { title: '॥ જાન પ્રસ્થાન ॥', details: 'તિથિ અને તારીખ\nસવારે સમય', host: 'નામ' },
+            tahuko: { title: '॥ ટહુકો ॥', verse: 'મારા કાકા/મામા/ભાઈના લગ્નમાં જરૂરથી પધારજો...\nનામ...' },
+            darshanabhilashi: { title: '॥ દર્શનાભિલાષી ॥', left: ['શ્રી નામ ૧', 'શ્રી નામ ૨'], right: ['અ.સૌ. નામ ૧', 'અ.સૌ. નામ ૨'] },
+            hastMelap: { title: '॥ હસ્ત મેળાપ ॥', details: 'તિથિ અને તારીખ\nસવારે શુભ મુહુર્તે', host: 'નામ' },
+            bhanej: { title: '॥ ભાણેજ પક્ષ ॥', sub1Title: '(ગામ ૧)', sub1List: ['શ્રી નામ'], sub2Title: '(ગામ ૨)', sub2List: ['શ્રી નામ'] },
+            mosal: { title: '॥ મોસાળ પક્ષ ॥', list: ['શ્રી નામ'] }
+          },
+          p2: {
+            shlokaLeft: '॥ શ્રી ગણેશાય નમ: ॥',
+            shlokaCenter: 'શુભ કાર્ય આરંભુ છું, સહાય કરજો ઈષ્ટદેવ...',
+            shlokaRight: '॥ શ્રી કુળદેવી નમ: ॥',
+            salutation: 'સ્નેહી સ્વજન શ્રી,',
+            introPara: 'સહર્ષ ખુશાલી સાથ જણાવવાનું કે અમારા કુળદેવીની અસીમ કૃપાથી ગામ નિવાસી માતા તથા પિતાના સુપુત્ર',
+            groomName: 'ચિ. વરનું નામ',
+            weddingConnector: 'ના શુભ લગ્ન',
+            brideName: 'ચિ. કન્યાનું નામ',
+            closingPara: 'ગામ નિવાસી માતા તથા પિતાની સુપુત્રી સાથે સંવત ... તા. ... ના રોજ નિર્ધારેલ છે, તો આ શુભ પ્રસંગે પધારી નવદંપતીને આશીર્વાદ આપવા હાર્દિક નિમંત્રણ છે.',
+            familyBanner: '',
+            printerInfo: '',
+            shubhSthal: { title: '॥ શુભ સ્થળ ॥', content: 'નામ\nમુ. ગામ, તા. તાલુકો\nજી. જિલ્લો\nમો. ૦૦૦૦૦ ૦૦૦૦૦', mapUrl: '', mapLabel: 'શુભ સ્થળ લોકેશન', mapColor: '#8b1a1a' },
+            snehadhin: { title: '॥ લી. સ્નેહાધીન ॥', left: ['શ્રી નામ ૧', 'શ્રી નામ ૨'], right: ['અ.સૌ. નામ ૧', 'અ.સૌ. નામ ૨'] },
+            lagnaSthal: { title: '॥ લગ્ન સ્થળ ॥', content: 'નામ\nમુ. ગામ, તા. તાલુકો\nજી. જિલ્લો', mapUrl: '', mapLabel: 'લગ્ન સ્થળ લોકેશન', mapColor: '#8b1a1a' }
+          }
+        };
+      }
+
+      // =====================================================================
+      // STATE INITIALIZATION & LOCALSTORAGE AUTO-SAVE
+      // =====================================================================
+      function getStorageKey() {
+        const draftId = (kankotriState && kankotriState.draftId) || 'panderi_default_v2';
+        return 'kankotri_editor_state_' + draftId;
+      }
+
+      function loadInitialState() {
+        const embedded = parseEmbeddedJSON('kankotri-initial-data') || parseEmbeddedJSON('original-kankotri-data') || getBlankTemplate();
+        const storageKey = 'kankotri_editor_state_' + (embedded.draftId || 'panderi_default_v2');
+        try {
+          const saved = localStorage.getItem(storageKey);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && parsed.p1 && parsed.p2) {
+              return normalizeState(parsed);
+            }
+          }
+        } catch (err) {
+          console.warn('localStorage unavailable:', err);
+        }
+        return normalizeState(embedded);
+      }
+
+      function scheduleAutoSave() {
+        const indicatorText = document.getElementById('save-indicator-text');
+        if (indicatorText) indicatorText.textContent = 'Saving...';
+
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          try {
+            localStorage.setItem(getStorageKey(), JSON.stringify(kankotriState));
+            if (indicatorText) indicatorText.textContent = 'Saved locally';
+          } catch (err) {
+            if (indicatorText) indicatorText.textContent = 'Ready (Download HTML to save)';
+          }
+        }, 300);
+      }
+
+      // =====================================================================
+      // UNDO HISTORY STACK
+      // =====================================================================
+      function pushUndoSnapshot(label) {
+        if (!kankotriState) return;
+        undoStack.push({
+          label: label || 'Change',
+          snapshot: JSON.parse(JSON.stringify(kankotriState))
+        });
+        if (undoStack.length > 30) undoStack.shift();
+        updateUndoButton();
+      }
+
+      function updateUndoButton() {
+        const btn = document.getElementById('btn-undo');
+        if (!btn) return;
+        btn.disabled = undoStack.length === 0;
+        btn.title = undoStack.length > 0 ? 'Undo: ' + undoStack[undoStack.length - 1].label : 'Nothing to undo';
+      }
+
+      window.performUndo = function () {
+        if (undoStack.length === 0) return;
+        const entry = undoStack.pop();
+        kankotriState = normalizeState(entry.snapshot);
+        renderAll();
+        scheduleAutoSave();
+        updateUndoButton();
+        showToast('Undid: ' + entry.label, '↩');
+      };
+
+      // =====================================================================
+      // GOOGLE MAPS URL RESOLVER & QR CODE (BARCODE) RENDERER
+      // =====================================================================
+      function resolveGoogleMapsUrl(rawInput) {
+        const trimmed = (rawInput || '').trim();
+        if (!trimmed) return '';
+        // If user pasted a direct URL (maps.app.goo.gl, google.com/maps, etc.)
+        if (/^https?:\/\//i.test(trimmed)) {
+          return trimmed;
+        }
+        if (/^(www\.)?(google\.com\/maps|maps\.google\.com|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(trimmed)) {
+          return 'https://' + trimmed;
+        }
+        // Otherwise treat as GPS coordinates or village/venue address
+        return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(trimmed);
+      }
+
+      // Build clean inline SVG QR Code using qrcode-generator (with graceful fallback)
+      function buildQRCodeSVG(urlText, fgColor) {
+        const color = fgColor || '#8b1a1a';
+        if (typeof window.qrcode === 'function') {
+          try {
+            const qr = window.qrcode(0, 'M');
+            qr.addData(urlText);
+            qr.make();
+            const count = qr.getModuleCount();
+            const margin = 2;
+            const size = count + margin * 2;
+            let rects = '';
+            for (let r = 0; r < count; r++) {
+              for (let c = 0; c < count; c++) {
+                if (qr.isDark(r, c)) {
+                  rects += `<rect x="${c + margin}" y="${r + margin}" width="1" height="1" fill="${color}"/>`;
+                }
+              }
+            }
+            return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" role="img" aria-label="Google Maps Location QR Code"><rect width="${size}" height="${size}" fill="#ffffff"/>${rects}</svg>`;
+          } catch (err) {
+            console.warn('QR SVG generation error:', err);
+          }
+        }
+        // Fallback if offline CDN didn't load
+        const cleanHex = color.replace('#', '');
+        const imgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&color=${cleanHex}&bgcolor=ffffff&margin=6&data=${encodeURIComponent(urlText)}`;
+        return `<img src="${imgSrc}" alt="Google Maps QR Code" class="w-full h-auto rounded block" />`;
+      }
+
+      // Render QR code boxes inside શુભ સ્થળ and લગ્ન સ્થળ cards
+      function renderVenueQRCodes() {
+        renderSingleVenueQR('qr-slot-shubh', 'shubhSthal');
+        renderSingleVenueQR('qr-slot-lagna', 'lagnaSthal');
+      }
+
+      function renderSingleVenueQR(slotId, venueKey) {
+        const slot = document.getElementById(slotId);
+        if (!slot) return;
+        const venue = kankotriState.p2[venueKey] || {};
+        const resolvedUrl = resolveGoogleMapsUrl(venue.mapUrl);
+
+        if (!resolvedUrl) {
+          // Empty state: show subtle Add Location QR button ONLY in Edit Mode
+          slot.innerHTML = `
+            <button type="button" onclick="openMapModal('${venueKey}')"
+              class="edit-only w-full py-1.5 px-2.5 rounded-xl border border-dashed border-maroon/45 text-maroon hover:bg-maroon/5 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5">
+              <span>📍</span>
+              <span>લોકેશન QR ઉમેરો</span>
+            </button>
+          `;
+          return;
+        }
+
+        const svgMarkup = buildQRCodeSVG(resolvedUrl, venue.mapColor || '#8b1a1a');
+        const label = escapeHTML(venue.mapLabel || 'લોકેશન માટે સ્કેન કરો');
+
+        slot.innerHTML = `
+          <div class="pt-2.5 border-t border-gold/45 flex flex-col items-center">
+            <a href="${escapeHTML(resolvedUrl)}" target="_blank" rel="noopener noreferrer"
+              title="Open location in Google Maps"
+              class="qr-svg-wrap block w-28 h-28 sm:w-28 sm:h-28 p-1.5 bg-white rounded-xl border-2 border-gold/80 shadow-sm hover:scale-[1.03] transition-transform">
+              ${svgMarkup}
+            </a>
+            <div class="mt-1.5 text-[0.78em] font-bold text-maroon flex items-center justify-center gap-1">
+              <span>📍</span>
+              <span>${label}</span>
+            </div>
+            <div class="edit-only mt-1.5 flex items-center justify-center gap-1.5 font-ui">
+              <button type="button" onclick="openMapModal('${venueKey}')"
+                class="px-2 py-0.5 rounded-lg bg-gold-light/70 hover:bg-gold-light text-maroon-dark text-[11px] font-semibold border border-gold/60">
+                ✏️ Edit QR
+              </button>
+              <button type="button" onclick="quickRemoveMapQR('${venueKey}')"
+                class="px-2 py-0.5 rounded-lg bg-red-50 hover:bg-red-100 text-maroon text-[11px] font-semibold border border-red-200">
+                ×
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      // Open / Close / Update Google Maps QR Modal
+      window.openMapModal = function (venueKey) {
+        activeMapVenue = venueKey === 'lagnaSthal' ? 'lagnaSthal' : 'shubhSthal';
+        document.getElementById('map-modal').classList.remove('hidden');
+        selectMapVenue(activeMapVenue);
+      };
+
+      window.closeMapModal = function () {
+        document.getElementById('map-modal').classList.add('hidden');
+      };
+
+      window.selectMapVenue = function (venueKey) {
+        activeMapVenue = venueKey;
+        const btnShubh = document.getElementById('map-tab-shubh');
+        const btnLagna = document.getElementById('map-tab-lagna');
+        const activeCls = 'px-3 py-2 rounded-xl border-2 border-maroon bg-maroon text-paper text-xs font-bold transition-all';
+        const idleCls = 'px-3 py-2 rounded-xl border-2 border-gold/60 bg-white text-ink hover:border-maroon text-xs font-bold transition-all';
+
+        btnShubh.className = venueKey === 'shubhSthal' ? activeCls : idleCls;
+        btnLagna.className = venueKey === 'lagnaSthal' ? activeCls : idleCls;
+
+        const venue = kankotriState.p2[venueKey] || {};
+        document.getElementById('map-url-input').value = venue.mapUrl || '';
+        document.getElementById('map-label-input').value = venue.mapLabel || (venueKey === 'shubhSthal' ? 'શુભ સ્થળ લોકેશન' : 'લગ્ન સ્થળ લોકેશન');
+        document.getElementById('map-color-select').value = venue.mapColor || '#8b1a1a';
+        updateMapQRModalPreview();
+      };
+
+      function updateMapQRModalPreview() {
+        const rawInput = document.getElementById('map-url-input').value;
+        const color = document.getElementById('map-color-select').value || '#8b1a1a';
+        const resolved = resolveGoogleMapsUrl(rawInput);
+
+        const previewBox = document.getElementById('map-qr-preview');
+        const resolvedEl = document.getElementById('map-resolved-url');
+        const testLink = document.getElementById('btn-test-map-link');
+        const dlBtn = document.getElementById('btn-download-qr-svg');
+
+        if (!resolved) {
+          previewBox.innerHTML = '<span class="text-xs text-ink/50 text-center px-2">Enter a Google Maps link or address above</span>';
+          resolvedEl.textContent = 'No location link entered yet.';
+          testLink.classList.add('hidden');
+          dlBtn.classList.add('hidden');
+          return;
+        }
+
+        previewBox.innerHTML = `<div class="qr-svg-wrap w-full h-full flex items-center justify-center">${buildQRCodeSVG(resolved, color)}</div>`;
+        resolvedEl.textContent = resolved;
+        testLink.href = resolved;
+        testLink.classList.remove('hidden');
+        dlBtn.classList.remove('hidden');
+      }
+
+      window.saveVenueMapQR = function () {
+        const rawInput = document.getElementById('map-url-input').value.trim();
+        const label = document.getElementById('map-label-input').value.trim() || (activeMapVenue === 'shubhSthal' ? 'શુભ સ્થળ લોકેશન' : 'લગ્ન સ્થળ લોકેશન');
+        const color = document.getElementById('map-color-select').value || '#8b1a1a';
+
+        pushUndoSnapshot('Update Map QR');
+        kankotriState.p2[activeMapVenue].mapUrl = rawInput;
+        kankotriState.p2[activeMapVenue].mapLabel = label;
+        kankotriState.p2[activeMapVenue].mapColor = color;
+
+        renderVenueQRCodes();
+        scheduleAutoSave();
+        closeMapModal();
+        showToast(rawInput ? 'Google Maps લોકેશન QR કોડ ઉમેરાઈ ગયો!' : 'Location QR cleared', '📍');
+      };
+
+      window.removeVenueMapQR = function () {
+        pushUndoSnapshot('Remove Map QR');
+        kankotriState.p2[activeMapVenue].mapUrl = '';
+        renderVenueQRCodes();
+        scheduleAutoSave();
+        closeMapModal();
+        showToast('Location QR removed', '🗑️');
+      };
+
+      window.quickRemoveMapQR = function (venueKey) {
+        pushUndoSnapshot('Remove Map QR');
+        kankotriState.p2[venueKey].mapUrl = '';
+        renderVenueQRCodes();
+        scheduleAutoSave();
+        showToast('Location QR removed', '🗑️');
+      };
+
+      window.downloadCurrentVenueQR = function () {
+        const rawInput = document.getElementById('map-url-input').value;
+        const color = document.getElementById('map-color-select').value || '#8b1a1a';
+        const resolved = resolveGoogleMapsUrl(rawInput);
+        if (!resolved) return;
+        const svgMarkup = buildQRCodeSVG(resolved, color);
+        if (svgMarkup.startsWith('<svg')) {
+          const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+          triggerFileDownload(blob, activeMapVenue + '_location_qr.svg');
+          showToast('QR Code downloaded as .svg', '⬇');
+        }
+      };
+
+      // =====================================================================
+      // RENDERING ENGINE (Static Fields, Events, Editable Drag-and-Drop Lists)
+      // =====================================================================
+      function renderStaticFields() {
+        const nodes = document.querySelectorAll('[data-field]');
+        nodes.forEach((el) => {
+          const path = el.getAttribute('data-field');
+          const val = getByPath(kankotriState, path);
+          el.textContent = val !== undefined && val !== null ? String(val) : '';
+
+          if (!el.dataset.bound) {
+            el.dataset.bound = '1';
+            el.addEventListener('paste', handlePlainTextPaste);
+            el.addEventListener('input', () => {
+              setByPath(kankotriState, path, extractCleanText(el));
+              scheduleAutoSave();
+            });
+          }
+        });
+      }
+
+      function renderRow1Events() {
+        const container = document.getElementById('row1-events');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const events = (kankotriState.p1 && kankotriState.p1.events) || [];
+        // Adapt desktop grid columns cleanly for 1-4+ events
+        const lgCols = events.length === 3 ? 'lg:grid-cols-3' : events.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-4';
+        container.className = 'grid grid-cols-1 sm:grid-cols-2 ' + lgCols + ' gap-3.5 mt-5';
+
+        events.forEach((ev, idx) => {
+          const card = document.createElement('div');
+          card.className = 'rounded-2xl border border-gold/70 bg-gradient-to-b from-gold-light/25 to-paper p-3.5 text-center shadow-sm flex flex-col justify-between';
+
+          const titleEl = document.createElement('div');
+          titleEl.contentEditable = currentMode === 'edit' ? 'true' : 'false';
+          titleEl.dataset.placeholder = '॥ પ્રસંગનું નામ ॥';
+          titleEl.className = 'text-maroon font-bold text-[1.08em] mb-1.5 px-1';
+          titleEl.textContent = ev.title || '';
+          titleEl.addEventListener('paste', handlePlainTextPaste);
+          titleEl.addEventListener('input', () => {
+            kankotriState.p1.events[idx].title = extractCleanText(titleEl);
+            scheduleAutoSave();
+          });
+
+          const detailsEl = document.createElement('div');
+          detailsEl.contentEditable = currentMode === 'edit' ? 'true' : 'false';
+          detailsEl.dataset.placeholder = 'તિથિ, તારીખ અને સમય...';
+          detailsEl.className = 'multiline-field text-ink text-[0.92em] leading-relaxed px-1';
+          detailsEl.textContent = ev.details || '';
+          detailsEl.addEventListener('paste', handlePlainTextPaste);
+          detailsEl.addEventListener('input', () => {
+            kankotriState.p1.events[idx].details = extractCleanText(detailsEl);
+            scheduleAutoSave();
+          });
+
+          const hasHost = Boolean((ev.host || '').trim());
+          const hr = document.createElement('div');
+          hr.className = 'my-2 border-t border-gold/40 w-2/3 mx-auto' + (hasHost ? '' : ' edit-only');
+
+          const hostEl = document.createElement('div');
+          hostEl.contentEditable = currentMode === 'edit' ? 'true' : 'false';
+          hostEl.dataset.placeholder = 'નામ (વૈકલ્પિક)...';
+          hostEl.className = 'multiline-field text-maroon-dark font-semibold text-[0.92em] px-1' + (hasHost ? '' : ' edit-only');
+          hostEl.textContent = ev.host || '';
+          hostEl.addEventListener('paste', handlePlainTextPaste);
+          hostEl.addEventListener('input', () => {
+            const val = extractCleanText(hostEl);
+            kankotriState.p1.events[idx].host = val;
+            hr.classList.toggle('edit-only', !val.trim());
+            hostEl.classList.toggle('edit-only', !val.trim());
+            scheduleAutoSave();
+          });
+
+          card.appendChild(titleEl);
+          card.appendChild(detailsEl);
+          card.appendChild(hr);
+          card.appendChild(hostEl);
+          container.appendChild(card);
+        });
+      }
+
+      // Show or hide optional banners (Event Note, Family Greeting, Printer Info)
+      function renderOptionalBanners() {
+        const map = [
+          { wrapId: 'event-note-wrap', path: 'p1.eventNote' },
+          { wrapId: 'family-banner-wrap', path: 'p2.familyBanner' },
+          { wrapId: 'printer-info-wrap', path: 'p2.printerInfo' }
+        ];
+        map.forEach(({ wrapId, path }) => {
+          const wrap = document.getElementById(wrapId);
+          if (!wrap) return;
+          const val = (getByPath(kankotriState, path) || '').trim();
+          wrap.classList.toggle('hidden', !val);
+        });
+      }
+
+      window.clearOptionalField = function (path) {
+        pushUndoSnapshot('Clear note');
+        setByPath(kankotriState, path, '');
+        renderStaticFields();
+        renderOptionalBanners();
+        scheduleAutoSave();
+      };
+
+      function renderNameList(containerId, statePath, focusIndex) {
+        const ul = document.getElementById(containerId);
+        if (!ul) return;
+        ul.innerHTML = '';
+
+        const items = getByPath(kankotriState, statePath) || [];
+        if (items.length === 0 && currentMode === 'edit') {
+          const emptyHint = document.createElement('li');
+          emptyHint.className = 'edit-only text-[11px] italic text-ink/45 text-center py-1.5 select-none pointer-events-none';
+          emptyHint.textContent = 'અહીં નામ ખેંચીને મૂકો અથવા + નામ ઉમેરો';
+          ul.appendChild(emptyHint);
+        }
+
+        items.forEach((name, idx) => {
+          const li = document.createElement('li');
+          li.className = 'name-row group flex items-center gap-1 rounded-lg px-1 py-0.5 hover:bg-gold-light/25 transition-colors';
+          li.dataset.itemIndex = String(idx);
+          li.dataset.listPath = statePath;
+
+          // 1. Drag Handle (⋮⋮)
+          const handle = document.createElement('button');
+          handle.type = 'button';
+          handle.className = 'drag-handle edit-only w-5 h-6 rounded flex items-center justify-center text-maroon/55 hover:text-maroon hover:bg-gold-light/60 text-xs font-bold leading-none shrink-0 transition-colors';
+          handle.title = 'ક્રમ બદલવા પકડીને ખેંચો (Drag to reorder)';
+          handle.setAttribute('aria-label', 'Drag to reorder name');
+          handle.textContent = '⋮⋮';
+          handle.addEventListener('pointerdown', (e) => {
+            if (currentMode !== 'edit') return;
+            startPointerDrag(e, li, statePath, idx);
+          });
+
+          // 2. Editable Name Text
+          const nameEl = document.createElement('div');
+          nameEl.contentEditable = currentMode === 'edit' ? 'true' : 'false';
+          nameEl.dataset.placeholder = 'નામ લખો...';
+          nameEl.className = 'flex-1 text-ink text-[0.92em] leading-snug px-1 py-0.5 break-words min-w-0';
+          nameEl.textContent = name || '';
+
+          nameEl.addEventListener('paste', handlePlainTextPaste);
+          nameEl.addEventListener('input', () => {
+            const arr = getByPath(kankotriState, statePath);
+            arr[idx] = extractCleanText(nameEl);
+            scheduleAutoSave();
+          });
+
+          nameEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              pushUndoSnapshot('Add name');
+              const arr = getByPath(kankotriState, statePath);
+              arr.splice(idx + 1, 0, '');
+              scheduleAutoSave();
+              renderNameList(containerId, statePath, idx + 1);
+            }
+          });
+
+          // 3. Action Controls (Up ↑, Down ↓, Delete ×)
+          const actions = document.createElement('div');
+          actions.className = 'row-actions edit-only flex items-center gap-0.5 opacity-30 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0';
+
+          const upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.title = 'ઉપર ખસેડો';
+          upBtn.disabled = idx === 0;
+          upBtn.className = 'w-5 h-5 rounded flex items-center justify-center text-ink/75 hover:bg-gold-light hover:text-maroon disabled:opacity-25 text-[11px] font-bold transition-colors';
+          upBtn.textContent = '↑';
+          upBtn.addEventListener('click', () => moveListItem(containerId, statePath, idx, -1));
+
+          const downBtn = document.createElement('button');
+          downBtn.type = 'button';
+          downBtn.title = 'નીચે ખસેડો';
+          downBtn.disabled = idx === items.length - 1;
+          downBtn.className = 'w-5 h-5 rounded flex items-center justify-center text-ink/75 hover:bg-gold-light hover:text-maroon disabled:opacity-25 text-[11px] font-bold transition-colors';
+          downBtn.textContent = '↓';
+          downBtn.addEventListener('click', () => moveListItem(containerId, statePath, idx, 1));
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.title = 'આ નામ દૂર કરો';
+          delBtn.className = 'w-5 h-5 rounded-full flex items-center justify-center text-maroon hover:bg-maroon hover:text-white text-xs font-bold transition-all';
+          delBtn.textContent = '×';
+          delBtn.addEventListener('click', () => {
+            pushUndoSnapshot('Delete name');
+            const arr = getByPath(kankotriState, statePath);
+            arr.splice(idx, 1);
+            scheduleAutoSave();
+            renderNameList(containerId, statePath);
+          });
+
+          actions.appendChild(upBtn);
+          actions.appendChild(downBtn);
+          actions.appendChild(delBtn);
+
+          li.appendChild(handle);
+          li.appendChild(nameEl);
+          li.appendChild(actions);
+          ul.appendChild(li);
+
+          if (focusIndex === idx) {
+            setTimeout(() => nameEl.focus(), 20);
+          }
+        });
+      }
+
+      function moveListItem(containerId, statePath, idx, direction) {
+        const arr = getByPath(kankotriState, statePath);
+        if (!Array.isArray(arr)) return;
+        const targetIdx = idx + direction;
+        if (targetIdx < 0 || targetIdx >= arr.length) return;
+        pushUndoSnapshot('Reorder name');
+        const moved = arr.splice(idx, 1)[0];
+        arr.splice(targetIdx, 0, moved);
+        scheduleAutoSave();
+        renderNameList(containerId, statePath);
+      }
+
+      window.addListItem = function (statePath) {
+        const arr = getByPath(kankotriState, statePath);
+        if (!Array.isArray(arr)) return;
+        pushUndoSnapshot('Add name');
+        arr.push('');
+        scheduleAutoSave();
+        const containerId = LIST_ID_MAP[statePath];
+        if (containerId) renderNameList(containerId, statePath, arr.length - 1);
+      };
+
+      function renderAllLists() {
+        Object.keys(LIST_ID_MAP).forEach((path) => {
+          renderNameList(LIST_ID_MAP[path], path);
+        });
+      }
+
+      function renderAll() {
+        renderStaticFields();
+        renderRow1Events();
+        renderOptionalBanners();
+        renderAllLists();
+        renderVenueQRCodes();
+        applyModeToDOM();
+      }
+
+      // =====================================================================
+      // POINTER EVENTS DRAG-AND-DROP ENGINE (Desktop + Touch, Cross-Column)
+      // =====================================================================
+      function startPointerDrag(e, sourceLi, sourcePath, sourceIndex) {
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+
+        if (document.activeElement && document.activeElement.blur) {
+          document.activeElement.blur();
+        }
+
+        const arr = getByPath(kankotriState, sourcePath);
+        if (!Array.isArray(arr) || sourceIndex < 0 || sourceIndex >= arr.length) return;
+        const textValue = arr[sourceIndex] || '(ખાલી નામ)';
+        const rect = sourceLi.getBoundingClientRect();
+
+        const ghost = document.createElement('div');
+        ghost.className = 'drag-ghost';
+        ghost.innerHTML = `<span style="color:#8b1a1a;margin-right:8px;">⋮⋮</span>${escapeHTML(textValue)}`;
+        ghost.style.width = Math.min(Math.max(rect.width, 180), 340) + 'px';
+        ghost.style.left = (e.clientX - 24) + 'px';
+        ghost.style.top = (e.clientY - 18) + 'px';
+        document.body.appendChild(ghost);
+
+        const indicator = document.createElement('div');
+        indicator.className = 'drop-indicator hidden';
+        document.body.appendChild(indicator);
+
+        sourceLi.classList.add('is-dragging');
+        document.body.classList.add('is-dragging-active');
+
+        dragState = {
+          sourceLi,
+          sourcePath,
+          sourceIndex,
+          ghost,
+          indicator,
+          targetUl: null,
+          targetPath: sourcePath,
+          targetIndex: sourceIndex,
+          scrollInterval: null,
+          lastClientY: e.clientY
+        };
+
+        window.addEventListener('pointermove', onPointerDragMove, { passive: false });
+        window.addEventListener('pointerup', onPointerDragEnd);
+        window.addEventListener('pointercancel', onPointerDragCancel);
+
+        dragState.scrollInterval = setInterval(() => {
+          if (!dragState) return;
+          const margin = 72;
+          if (dragState.lastClientY < margin) {
+            window.scrollBy(0, -10);
+          } else if (dragState.lastClientY > window.innerHeight - margin) {
+            window.scrollBy(0, 10);
+          }
+        }, 25);
+
+        updateDragTarget(e.clientX, e.clientY);
+      }
+
+      function onPointerDragMove(e) {
+        if (!dragState) return;
+        e.preventDefault();
+        dragState.lastClientY = e.clientY;
+        dragState.ghost.style.left = (e.clientX - 24) + 'px';
+        dragState.ghost.style.top = (e.clientY - 18) + 'px';
+        updateDragTarget(e.clientX, e.clientY);
+      }
+
+      function updateDragTarget(clientX, clientY) {
+        if (!dragState) return;
+        const lists = Array.from(document.querySelectorAll('ul[data-list-path]'));
+
+        let matchedUl = null;
+        let bestDist = Infinity;
+        for (const ul of lists) {
+          const r = ul.getBoundingClientRect();
+          if (clientX >= r.left - 16 && clientX <= r.right + 16 && clientY >= r.top - 18 && clientY <= r.bottom + 18) {
+            const dist = Math.hypot(clientX - (r.left + r.right) / 2, clientY - (r.top + r.bottom) / 2);
+            if (dist < bestDist) {
+              bestDist = dist;
+              matchedUl = ul;
+            }
+          }
+        }
+
+        if (dragState.targetUl && dragState.targetUl !== matchedUl) {
+          dragState.targetUl.classList.remove('drop-zone-active');
+        }
+        dragState.targetUl = matchedUl;
+
+        if (!matchedUl) {
+          dragState.targetPath = null;
+          dragState.targetIndex = -1;
+          dragState.indicator.classList.add('hidden');
+          return;
+        }
+
+        matchedUl.classList.add('drop-zone-active');
+        const listPath = matchedUl.getAttribute('data-list-path');
+        const rows = Array.from(matchedUl.querySelectorAll('li.name-row'));
+        const ulRect = matchedUl.getBoundingClientRect();
+
+        let insertIndex = rows.length;
+        let indicatorY = ulRect.top + 8;
+
+        if (rows.length > 0) {
+          let found = false;
+          for (let i = 0; i < rows.length; i++) {
+            const rowRect = rows[i].getBoundingClientRect();
+            if (clientY < rowRect.top + rowRect.height / 2) {
+              insertIndex = i;
+              indicatorY = rowRect.top - 2;
+              found = true;
+              break;
+            }
+          }
+          if (!found) {
+            indicatorY = rows[rows.length - 1].getBoundingClientRect().bottom + 1;
+          }
+        }
+
+        dragState.targetPath = listPath;
+        dragState.targetIndex = insertIndex;
+
+        dragState.indicator.style.left = (ulRect.left + 6) + 'px';
+        dragState.indicator.style.width = Math.max(ulRect.width - 12, 60) + 'px';
+        dragState.indicator.style.top = indicatorY + 'px';
+        dragState.indicator.classList.remove('hidden');
+      }
+
+      function onPointerDragEnd() {
+        if (!dragState) return;
+        const { sourcePath, sourceIndex, targetPath, targetIndex } = dragState;
+        cleanupDragUI();
+
+        if (!targetPath || targetIndex < 0) return;
+        if (sourcePath === targetPath && (targetIndex === sourceIndex || targetIndex === sourceIndex + 1)) return;
+
+        const srcArr = getByPath(kankotriState, sourcePath);
+        const dstArr = getByPath(kankotriState, targetPath);
+        if (!Array.isArray(srcArr) || !Array.isArray(dstArr)) return;
+
+        pushUndoSnapshot('Reorder name');
+        const movedItem = srcArr.splice(sourceIndex, 1)[0];
+        let adjustedTarget = targetIndex;
+        if (sourcePath === targetPath && targetIndex > sourceIndex) {
+          adjustedTarget -= 1;
+        }
+        dstArr.splice(adjustedTarget, 0, movedItem);
+
+        renderAllLists();
+        scheduleAutoSave();
+        showToast(sourcePath !== targetPath ? 'નામ નવા વિભાગમાં ખસેડાઈ ગયું!' : 'નામનો ક્રમ બદલાઈ ગયો!', '↕️');
+      }
+
+      function onPointerDragCancel() {
+        cleanupDragUI();
+      }
+
+      function cleanupDragUI() {
+        if (!dragState) return;
+        clearInterval(dragState.scrollInterval);
+        if (dragState.sourceLi) dragState.sourceLi.classList.remove('is-dragging');
+        if (dragState.targetUl) dragState.targetUl.classList.remove('drop-zone-active');
+        if (dragState.ghost && dragState.ghost.parentNode) dragState.ghost.parentNode.removeChild(dragState.ghost);
+        if (dragState.indicator && dragState.indicator.parentNode) dragState.indicator.parentNode.removeChild(dragState.indicator);
+        document.body.classList.remove('is-dragging-active');
+        window.removeEventListener('pointermove', onPointerDragMove);
+        window.removeEventListener('pointerup', onPointerDragEnd);
+        window.removeEventListener('pointercancel', onPointerDragCancel);
+        dragState = null;
+      }
+
+      // =====================================================================
+      // MODE TOGGLE & FONT SCALING
+      // =====================================================================
+      function applyModeToDOM() {
+        const sheet = document.getElementById('kankotri-sheet');
+        const btnEdit = document.getElementById('btn-mode-edit');
+        const btnPreview = document.getElementById('btn-mode-preview');
+        const tipBanner = document.getElementById('edit-tip-banner');
+
+        const isEdit = currentMode === 'edit';
+        sheet.classList.toggle('edit-mode', isEdit);
+        sheet.classList.toggle('preview-mode', !isEdit);
+        if (tipBanner) tipBanner.classList.toggle('hidden', !isEdit);
+
+        document.querySelectorAll('#kankotri-sheet [contenteditable]').forEach((el) => {
+          el.contentEditable = isEdit ? 'true' : 'false';
+        });
+
+        const activeBtn = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-gold text-ink shadow-sm';
+        const idleBtn = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-paper/85 hover:text-white';
+        btnEdit.className = isEdit ? activeBtn : idleBtn;
+        btnPreview.className = !isEdit ? activeBtn : idleBtn;
+      }
+
+      window.setMode = function (mode) {
+        currentMode = mode;
+        renderAllLists();
+        applyModeToDOM();
+        showToast(mode === 'edit' ? 'Edit Mode enabled' : 'Preview Mode enabled', mode === 'edit' ? '✏️' : '👁️');
+      };
+
+      window.adjustFontSize = function (delta) {
+        currentScale = Math.min(1.45, Math.max(0.76, +(currentScale + delta).toFixed(2)));
+        document.documentElement.style.setProperty('--kankotri-scale', String(currentScale));
+        const label = document.getElementById('font-scale-label');
+        if (label) label.textContent = Math.round(currentScale * 100) + '%';
+      };
+
+      // =====================================================================
+      // COPY GUJARATI MEMO TEXT GENERATOR
+      // =====================================================================
+      function generateGujaratiMemoText() {
+        const s = kankotriState;
+        const lines = [];
+        const add = (str) => { if (str && str.trim()) lines.push(str.trim()); };
+        const addBlank = () => lines.push('');
+        const divider = '━━━━━━━━━━━━━━━━━━━━';
+
+        add(s.p1.mantraLeft);
+        add(s.p1.mantraRight);
+        addBlank();
+
+        add(s.p1.mainBanner);
+        add(divider);
+        (s.p1.events || []).forEach((ev) => {
+          add('• ' + ev.title);
+          if (ev.details) add('  ' + ev.details.replace(/\n/g, '\n  '));
+          if (ev.host) add('  (' + ev.host.replace(/\n/g, ' / ') + ')');
+          addBlank();
+        });
+
+        if (s.p1.jaanPrasthan) {
+          add('• ' + s.p1.jaanPrasthan.title);
+          if (s.p1.jaanPrasthan.details) add('  ' + s.p1.jaanPrasthan.details.replace(/\n/g, '\n  '));
+          if (s.p1.jaanPrasthan.host) add('  (' + s.p1.jaanPrasthan.host.replace(/\n/g, ' / ') + ')');
+          addBlank();
+        }
+
+        if (s.p1.hastMelap) {
+          add('• ' + s.p1.hastMelap.title);
+          if (s.p1.hastMelap.details) add('  ' + s.p1.hastMelap.details.replace(/\n/g, '\n  '));
+          if (s.p1.hastMelap.host) add('  (' + s.p1.hastMelap.host.replace(/\n/g, ' / ') + ')');
+          addBlank();
+        }
+
+        if (s.p1.eventNote && s.p1.eventNote.trim()) {
+          add(s.p1.eventNote);
+          addBlank();
+        }
+
+        if (s.p1.tahuko && s.p1.tahuko.verse) {
+          add(s.p1.tahuko.title);
+          add(s.p1.tahuko.verse);
+          addBlank();
+        }
+
+        // Darshanabhilashi
+        add(s.p1.darshanabhilashi.title);
+        add(divider);
+        const dLeft = (s.p1.darshanabhilashi.left || []).filter((x) => x.trim());
+        const dRight = (s.p1.darshanabhilashi.right || []).filter((x) => x.trim());
+        dLeft.forEach((n) => add('• ' + n));
+        if (dLeft.length && dRight.length) addBlank();
+        dRight.forEach((n) => add('• ' + n));
+        addBlank();
+
+        // Bhanej
+        add(s.p1.bhanej.title);
+        add(divider);
+        if (s.p1.bhanej.sub1Title) add(s.p1.bhanej.sub1Title);
+        (s.p1.bhanej.sub1List || []).filter((x) => x.trim()).forEach((n) => add('• ' + n));
+        addBlank();
+        if (s.p1.bhanej.sub2Title) add(s.p1.bhanej.sub2Title);
+        (s.p1.bhanej.sub2List || []).filter((x) => x.trim()).forEach((n) => add('• ' + n));
+        addBlank();
+
+        // Mosal
+        add(s.p1.mosal.title);
+        add(divider);
+        (s.p1.mosal.list || []).filter((x) => x.trim()).forEach((n) => add('• ' + n));
+        addBlank();
+
+        // Main Invitation
+        add('॥ મુખ્ય નિમંત્રણ ॥');
+        add(divider);
+        add([s.p2.shlokaLeft, s.p2.shlokaRight].filter(Boolean).join('   '));
+        add(s.p2.shlokaCenter);
+        addBlank();
+        add(s.p2.salutation);
+        add(s.p2.introPara);
+        addBlank();
+        add('✨ ' + s.p2.groomName + ' ' + s.p2.weddingConnector + ' ' + s.p2.brideName + ' ✨');
+        addBlank();
+        add(s.p2.closingPara);
+        addBlank();
+
+        // Snehadhin
+        if (s.p2.snehadhin) {
+          add(s.p2.snehadhin.title);
+          add(divider);
+          const sLeft = (s.p2.snehadhin.left || []).filter((x) => x.trim());
+          const sRight = (s.p2.snehadhin.right || []).filter((x) => x.trim());
+          sLeft.forEach((n) => add('• ' + n));
+          if (sLeft.length && sRight.length) addBlank();
+          sRight.forEach((n) => add('• ' + n));
+          addBlank();
+        }
+
+        if (s.p2.familyBanner && s.p2.familyBanner.trim()) {
+          add(s.p2.familyBanner);
+          addBlank();
+        }
+
+        // Shubh Sthal
+        add(s.p2.shubhSthal.title);
+        add(s.p2.shubhSthal.content);
+        const shubhMap = resolveGoogleMapsUrl(s.p2.shubhSthal.mapUrl);
+        if (shubhMap) add('📍 Google Maps: ' + shubhMap);
+        addBlank();
+
+        // Lagna Sthal
+        add(s.p2.lagnaSthal.title);
+        add(s.p2.lagnaSthal.content);
+        const lagnaMap = resolveGoogleMapsUrl(s.p2.lagnaSthal.mapUrl);
+        if (lagnaMap) add('📍 Google Maps: ' + lagnaMap);
+
+        if (s.p2.printerInfo && s.p2.printerInfo.trim()) {
+          addBlank();
+          add(s.p2.printerInfo);
+        }
+
+        return lines.join('\n').trim();
+      }
+
+      window.openMemoModal = function () {
+        const ta = document.getElementById('memo-output-textarea');
+        ta.value = generateGujaratiMemoText();
+        document.getElementById('memo-modal').classList.remove('hidden');
+      };
+
+      window.closeMemoModal = function () {
+        document.getElementById('memo-modal').classList.add('hidden');
+      };
+
+      window.copyMemoToClipboard = function () {
+        const ta = document.getElementById('memo-output-textarea');
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (err) {
+          ok = false;
+        }
+        if (ok) {
+          showToast('ગુજરાતી મેમો ટેક્સ્ટ કોપી થઈ ગયું! (Copied)', '📋');
+        } else {
+          showToast('Please press Ctrl+C / Cmd+C to copy selected text', 'ℹ️');
+        }
+      };
+
+      window.downloadMemoTxt = function () {
+        const text = generateGujaratiMemoText();
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        triggerFileDownload(blob, 'kankotri_memo_gujarati.txt');
+        showToast('Downloaded kankotri_memo_gujarati.txt', '📄');
+      };
+
+      // =====================================================================
+      // DOWNLOAD STANDALONE SELF-CONTAINED HTML
+      // =====================================================================
+      window.downloadStandaloneHTML = function () {
+        try {
+          closeMoreMenu();
+          closeMemoModal();
+          closeImportModal();
+          closeMapModal();
+          closeConfirmModal();
+          cleanupDragUI();
+
+          const exportState = JSON.parse(JSON.stringify(kankotriState));
+          exportState.draftId = 'saved_' + Date.now();
+
+          const clonedDoc = document.documentElement.cloneNode(true);
+          const dataScript = clonedDoc.querySelector('#kankotri-initial-data');
+          if (dataScript) {
+            const safeJSON = JSON.stringify(exportState, null, 2).replace(/<\/script>/gi, '<\\/script>');
+            dataScript.textContent = '\n' + safeJSON + '\n  ';
+          }
+
+          const clonedToast = clonedDoc.querySelector('#toast');
+          if (clonedToast) {
+            clonedToast.classList.add('opacity-0', 'translate-y-2');
+            clonedToast.classList.remove('opacity-100', 'translate-y-0');
+          }
+          const clonedMemoTa = clonedDoc.querySelector('#memo-output-textarea');
+          if (clonedMemoTa) clonedMemoTa.textContent = '';
+          const clonedImportTa = clonedDoc.querySelector('#import-textarea');
+          if (clonedImportTa) clonedImportTa.textContent = '';
+
+          const htmlContent = '<!DOCTYPE html>\n' + clonedDoc.outerHTML;
+          const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+          triggerFileDownload(blob, 'gujarati_kankotri_updated.html');
+          showToast('Standalone HTML saved with all edits & Map QRs!', '💾');
+        } catch (err) {
+          console.error(err);
+          showToast('Could not generate HTML download', '⚠️');
+        }
+      };
+
+      // =====================================================================
+      // UPLOAD / PASTE NEW KANKOTRI TEXT IMPORTER & SMART GUJARATI PARSER
+      // =====================================================================
+      window.openImportModal = function (defaultTab) {
+        document.getElementById('import-modal').classList.remove('hidden');
+        switchImportTab(defaultTab || 'paste');
+        updateImportPreview();
+      };
+
+      window.closeImportModal = function () {
+        document.getElementById('import-modal').classList.add('hidden');
+      };
+
+      window.switchImportTab = function (tab) {
+        const pasteTab = document.getElementById('import-tab-paste');
+        const uploadTab = document.getElementById('import-tab-upload');
+        const btnPaste = document.getElementById('tab-btn-paste');
+        const btnUpload = document.getElementById('tab-btn-upload');
+
+        const activeTabCls = 'px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold border-b-2 border-maroon bg-paper text-maroon transition-all';
+        const idleTabCls = 'px-4 py-2 rounded-t-xl text-xs sm:text-sm font-semibold border-b-2 border-transparent text-ink/70 hover:text-maroon transition-all';
+
+        if (tab === 'upload') {
+          pasteTab.classList.add('hidden');
+          uploadTab.classList.remove('hidden');
+          btnUpload.className = activeTabCls;
+          btnPaste.className = idleTabCls;
+        } else {
+          uploadTab.classList.add('hidden');
+          pasteTab.classList.remove('hidden');
+          btnPaste.className = activeTabCls;
+          btnUpload.className = idleTabCls;
+        }
+      };
+
+      window.loadExampleIntoImporter = function () {
+        pendingImportedJSON = null;
+        document.getElementById('uploaded-file-status').classList.add('hidden');
+        document.getElementById('import-textarea').value = generateGujaratiMemoText();
+        switchImportTab('paste');
+        updateImportPreview();
+        showToast('Loaded current Kankotri text as format example', '✨');
+      };
+
+      window.clearImporterText = function () {
+        pendingImportedJSON = null;
+        pendingParsedPatch = null;
+        document.getElementById('import-textarea').value = '';
+        document.getElementById('uploaded-file-status').classList.add('hidden');
+        updateImportPreview();
+      };
+
+      window.handleImportFileSelection = function (event) {
+        const file = event.target.files && event.target.files[0];
+        if (file) processUploadedFile(file);
+        event.target.value = '';
+      };
+
+      function processUploadedFile(file) {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          const content = e.target.result || '';
+          const statusWrap = document.getElementById('uploaded-file-status');
+          const statusName = document.getElementById('uploaded-file-name');
+
+          if (file.name.toLowerCase().endsWith('.json')) {
+            try {
+              const parsed = JSON.parse(content);
+              if (parsed && parsed.p1 && parsed.p2) {
+                pendingImportedJSON = normalizeState(parsed);
+                pendingParsedPatch = null;
+                statusName.textContent = '✅ JSON Draft Ready: ' + file.name;
+                statusWrap.classList.remove('hidden');
+                updateImportPreview();
+                showToast('JSON draft ready to apply!', '📂');
+                return;
+              }
+            } catch (err) {
+              showToast('Invalid JSON file format', '⚠️');
+              return;
+            }
+          }
+
+          pendingImportedJSON = null;
+          document.getElementById('import-textarea').value = content;
+          statusName.textContent = '✅ Text File Loaded: ' + file.name;
+          statusWrap.classList.remove('hidden');
+          updateImportPreview();
+          showToast('Loaded text from ' + file.name, '📄');
+        };
+        reader.readAsText(file, 'UTF-8');
+      }
+
+      function stripMarkdownDecorators(line) {
+        return line
+          .replace(/\[cite:\s*[^\]]*\]/gi, '')
+          .replace(/^#+\s*/, '')
+          .replace(/\*\*/g, '')
+          .replace(/__/g, '')
+          .replace(/^[\*\-•▪◦►➤]+\s*/, '')
+          .replace(/^\d+[\.\)]\s+/, '')
+          .trim();
+      }
+
+      function isDividerLine(line) {
+        const t = line.trim();
+        return (t.length >= 3 && /^[-=_*─═━✦|:\s]+$/.test(t) && /[-=_*─═━✦]/.test(t)) || /^[-•*]\s*$/.test(t);
+      }
+
+      function formatGluedEventDetails(rawDetails) {
+        let s = (rawDetails || '').trim();
+        if (!s) return '';
+        // Insert line breaks cleanly before Gujarati date (તા.) and time-of-day words
+        s = s.replace(/\s*(તા\.\s*[\d૦-૯])/g, '\n$1');
+        s = s.replace(/([^\n])\s*(સવારે|બપોરે|સાંજે|રાત્રે)\b/g, '$1\n$2');
+        return s.replace(/\n{2,}/g, '\n').trim();
+      }
+
+      // Parse glued/flattened tables (from copied HTML tables), pipe tables, or tab-separated tables
+      function tryParseTabularEventsLine(rawLine) {
+        const trimmed = (rawLine || '').trim();
+        if (!trimmed) return null;
+
+        // Case 1: Markdown pipe table row (| event | tithi | date | time |)
+        if (/^\|.*\|/.test(trimmed)) {
+          const cells = trimmed.split('|').map((c) => stripMarkdownDecorators(c)).filter(Boolean);
+          if (cells.length >= 2 && !/^પ્રસંગ$|^તિથિ|^તારીખ|^સમય/.test(cells[0])) {
+            return [{ title: cells[0], lines: cells.slice(1) }];
+          }
+          return [];
+        }
+
+        // Case 2: Tab-separated table row
+        if (trimmed.includes('\t')) {
+          const cells = trimmed.split('\t').map((c) => stripMarkdownDecorators(c)).filter(Boolean);
+          if (cells.length >= 2 && !/^પ્રસંગ$|^તિથિ|^તારીખ|^સમય/.test(cells[0])) {
+            return [{ title: cells[0], lines: cells.slice(1) }];
+          }
+          return [];
+        }
+
+        // Case 3: Glued table text where table cells merged without spaces (e.g., copied from rendered chat tables)
+        const eventNamePattern = /(મંડપ\s*મુહ[ુૂ]ર્ત|મંડપ\s*રોપણ|ગણેશ\s*સ્થાપન|ગ્રહશાંતિ|રૂડી\s*પીઠી|પીઠી\s*ચોળવી|પીઠી|ગીત\s*ગુંજન|સંગીત\s*સંધ્યા|દાંડ[િી]યા\s*રાસ|રાસ\s*ગરબા|ભોજન\s*સમારંભ|સ્વરુચિ\s*ભોજન|જાન\s*પ્રસ્થાન|પ્રસ્થાન|હસ્ત\s*મેળાપ|સત્કાર\s*સમારંભ|રિસેપ્શન|મામેર[ુું]|હલ્દી\s*રસમ|હલ્દી)/g;
+        const cleanedLine = trimmed.replace(/^પ્રસંગ\s*(?:તિથિ(?:\s*અને\s*વાર)?)?\s*(?:તારીખ)?\s*(?:સમય(?:\s*\/\s*વિગત)?)?\s*/u, '');
+
+        const matches = [];
+        let m;
+        while ((m = eventNamePattern.exec(cleanedLine)) !== null) {
+          matches.push({ title: m[1].trim(), index: m.index, end: m.index + m[0].length });
+        }
+
+        // Only treat as a glued table line if 2+ distinct events appear on one line
+        if (matches.length >= 2) {
+          const parsed = [];
+          for (let i = 0; i < matches.length; i++) {
+            const start = matches[i].end;
+            const end = i + 1 < matches.length ? matches[i + 1].index : cleanedLine.length;
+            const body = formatGluedEventDetails(cleanedLine.slice(start, end));
+            parsed.push({
+              title: matches[i].title,
+              lines: body ? body.split('\n').map((l) => l.trim()).filter(Boolean) : []
+            });
+          }
+          return parsed;
+        }
+
+        return null;
+      }
+
+      function splitNamesIntoColumns(names, explicitSplitIndex) {
+        const clean = names.map((s) => s.trim()).filter(Boolean);
+        if (clean.length === 0) return { left: [], right: [] };
+        if (explicitSplitIndex > 0 && explicitSplitIndex < clean.length) {
+          return { left: clean.slice(0, explicitSplitIndex), right: clean.slice(explicitSplitIndex) };
+        }
+        const half = Math.ceil(clean.length / 2);
+        return { left: clean.slice(0, half), right: clean.slice(half) };
+      }
+
+      function parseKankotriText(rawText) {
+        const result = {
+          detected: {
+            topMantras: false, eventsCount: 0, hasJaan: false, hasHast: false, hasEventNote: false,
+            hasTahuko: false, darshanCount: 0, bhanejCount: 0, mosalCount: 0, hasMainInvite: false,
+            snehadhinCount: 0, hasShubhSthal: false, hasLagnaSthal: false, hasFamilyBanner: false, hasPrinter: false
+          },
+          patch: { p1: {}, p2: {} }
+        };
+
+        if (!rawText || !rawText.trim()) return result;
+
+        const rawLines = rawText.replace(/\r\n/g, '\n').split('\n');
+        let section = 'header';
+        const buckets = {
+          header: [], events: [], tahuko: [], darshan: [], bhanej: [], jamai: [],
+          mosal: [], main: [], snehadhin: [], shubhSthal: [], lagnaSthal: [],
+          familyBanner: [], printer: []
+        };
+        const sectionTitles = {};
+
+        function detectSectionHeader(clean) {
+          if (!clean) return null;
+          // Strip ornaments (॥, ।।, |, :, -, –) for clean header matching
+          const noOrn = clean.replace(/[॥|।:\-–—]/g, ' ').replace(/\s+/g, ' ').trim();
+          if (!noOrn || noOrn.length > 46) return null;
+
+          // 1. Wrapper/Meta headings (from AI-extracted summaries)
+          if (/^મંગલ\s*શ્લોક|^મંગળ\s*શ્લોક|શ્લોક\s*અને\s*શીર્ષક/.test(noOrn)) return { action: 'set', sec: 'header' };
+          if (/^પરિવારજનો$|^પરિવાર\s*વિગત$/.test(noOrn)) return { action: 'skip' };
+          if ((/સ્થળ/.test(noOrn) && /ટહુકો|મુદ્રક/.test(noOrn)) || (/ટહુકો/.test(noOrn) && /મુદ્રક/.test(noOrn))) {
+            return { action: 'skip' };
+          }
+
+          // 2. Actual Kankotri sections (supports spelling variants)
+          if (/માંગલિક\s*પ્રસંગો|શુભ\s*પ્રસંગો/.test(noOrn)) return { action: 'set', sec: 'events', title: clean };
+          if (/^ટહુકો$/.test(noOrn) || (/ટહુકો/.test(noOrn) && noOrn.length < 18)) return { action: 'set', sec: 'tahuko', title: '॥ ટહુકો ॥' };
+          if (/દર્શનાભિલાષ[િી]/.test(noOrn)) return { action: 'set', sec: 'darshan', title: clean };
+          if (/ભાણેજ\s*પક્ષ/.test(noOrn)) return { action: 'set', sec: 'bhanej', title: clean };
+          if (/જમાઈ\s*પક્ષ|જમાઇ\s*પક્ષ|બનેવી\s*પક્ષ/.test(noOrn)) return { action: 'set', sec: 'jamai', title: clean };
+          if (/મોસાળ\s*પક્ષ/.test(noOrn)) return { action: 'set', sec: 'mosal', title: clean };
+          if (/મુખ્ય\s*નિમંત્રણ|નિમંત્રણ\s*પત્રિકા|આમંત્રણ\s*લખાણ|આમંત્રણ\s*પત્રિકા|મુખ્ય\s*આમંત્રણ/.test(noOrn)) return { action: 'set', sec: 'main' };
+          if (/સ્નેહાધ[િી]ન|નિમંત્રક/.test(noOrn)) return { action: 'set', sec: 'snehadhin', title: clean };
+          if (/શુભ\s*નિવાસ\s*સ્થળ|નિવાસ\s*સ્થળ|શુભ\s*સ્થળ/.test(noOrn)) return { action: 'set', sec: 'shubhSthal', title: clean };
+          if (/શુભ\s*લગ્ન\s*સ્થળ|લગ્ન\s*સ્થળ/.test(noOrn)) return { action: 'set', sec: 'lagnaSthal', title: clean };
+          if (/^મુદ્રક(\s*વિગત)?$/.test(noOrn)) return { action: 'set', sec: 'printer' };
+
+          // 3. Family welcome banner heading (e.g., "દુધરેજીયા પરિવાર")
+          if (noOrn.length <= 34 && /\S+\s+પરિવાર$/.test(noOrn) && !/સહપરિવાર/.test(noOrn)) {
+            return { action: 'set_and_keep', sec: 'familyBanner' };
+          }
+          return null;
+        }
+
+        function wrapOrnament(str) {
+          const t = (str || '').replace(/^[॥|।:\-–—\s]+|[॥|।:\-–—\s]+$/g, '').trim();
+          return t ? '॥ ' + t + ' ॥' : '';
+        }
+
+        for (let i = 0; i < rawLines.length; i++) {
+          const raw = rawLines[i];
+          const trimmed = raw.trim();
+          if (!trimmed) { buckets[section].push({ type: 'blank', text: '', raw }); continue; }
+          if (isDividerLine(trimmed)) { buckets[section].push({ type: 'divider', text: '', raw }); continue; }
+
+          const clean = stripMarkdownDecorators(trimmed);
+          if (!clean) continue;
+
+          // Inline "ટહુકો: <verse>" on a single line
+          const inlineTahuko = clean.match(/^ટહુકો\s*[:\-–—]+\s*(.+)$/);
+          if (inlineTahuko && inlineTahuko[1].trim()) {
+            section = 'tahuko';
+            sectionTitles.tahuko = '॥ ટહુકો ॥';
+            buckets.tahuko.push({ type: 'line', text: inlineTahuko[1].trim(), raw });
+            continue;
+          }
+
+          // Inline "મુદ્રક: ..." line anywhere
+          if (/^મુદ્રક\s*[:\-–—]/.test(clean)) {
+            section = 'printer';
+            buckets.printer.push({ type: 'line', text: clean, raw });
+            continue;
+          }
+
+          const detected = detectSectionHeader(clean);
+          if (detected) {
+            if (detected.action === 'skip') continue;
+            section = detected.sec;
+            if (detected.title && !sectionTitles[detected.sec]) {
+              sectionTitles[detected.sec] = wrapOrnament(detected.title);
+            }
+            if (detected.action === 'set_and_keep') {
+              buckets[section].push({ type: 'line', text: clean, raw });
+            }
+            continue;
+          }
+
+          if (section !== 'main' && (/^(સ્નેહી\s*સ્વજન|સુજ્ઞ\s*મહાશય)/.test(clean) || /શ્રી\s*મહાકાળી\s*નમ/.test(clean))) {
+            section = 'main';
+          }
+          buckets[section].push({ type: 'line', text: clean, raw });
+        }
+
+        // 1. Mantras & Top Shloka
+        const headerLines = buckets.header.filter((x) => x.type === 'line').map((x) => x.text);
+        const mantraLines = [];
+        let topShloka = '';
+        headerLines.forEach((l) => {
+          const noOrn = l.replace(/[॥|।]/g, '').trim();
+          if (/^શુભ\s*વિવાહ$|^લગ્ન\s*પત્રિકા$/.test(noOrn)) return;
+          if (noOrn.length > 36 || /વક્રતુંડ|નિર્વિઘ્નં|સૂર્ય\s*કોટ[િી]|સર્વ\s*કાર્યેષુ|પ્રાર્થુ/.test(noOrn)) {
+            if (!topShloka) topShloka = l;
+            return;
+          }
+          if (/નમ[:ઃ]|ગણેશાય|રામચંદ્રાય|કુળદેવી|વડવાળા|મેલડી|ખોડિયાર|ચામુંડા|માતા|દેવ|જય\s+|શ્રી/.test(noOrn)) {
+            mantraLines.push(l);
+          }
+        });
+        if (mantraLines.length >= 1) { result.patch.p1.mantraLeft = mantraLines[0]; result.detected.topMantras = true; }
+        if (mantraLines.length >= 2) { result.patch.p1.mantraRight = mantraLines[1]; }
+        if (mantraLines.length >= 3) { result.patch.p2.shlokaLeft = mantraLines[2]; }
+        if (mantraLines.length >= 4) { result.patch.p2.shlokaRight = mantraLines[3]; }
+        if (topShloka) { result.patch.p2.shlokaCenter = topShloka; }
+        if (sectionTitles.events) result.patch.p1.mainBanner = sectionTitles.events;
+
+        // 2. Events (supports bulleted lists, pipe/tab tables, and glued tables)
+        const eventItems = [];
+        let currentEv = null;
+        const eventNotes = [];
+        const isEventSubHeading = (entry) => {
+          const t = entry.text;
+          const noOrn = t.replace(/[॥|।]/g, '').trim();
+          const hasOrnaments = /॥|।।/.test(t) || /^\*\s*\*\*/.test(entry.raw.trim()) || /^\*\*/.test(entry.raw.trim());
+          const knownEvent = /ગીત\s*ગુંજન|દાંડ[િી]યા\s*રાસ|મંડપ\s*મુહ[ુૂ]ર્ત|મંડપ|ભોજન\s*સમારંભ|ભોજન|જાન\s*પ્રસ્થાન|^પ્રસ્થાન$|હસ્ત\s*મેળાપ|ગણેશ\s*સ્થાપન|હલ્દી|રૂડી\s*પીઠી|પીઠી|રાસ\s*ગરબા|મામેર[ુું]|ગ્રહશાંતિ/.test(noOrn);
+          return (knownEvent && noOrn.length < 32) || (hasOrnaments && noOrn.length < 28 && !/તા\.|કલાકે|ચોઘડ[િી]યે|સવારે|સાંજે|બપોરે|રાત્રે/.test(noOrn));
+        };
+
+        for (const entry of buckets.events) {
+          if (entry.type !== 'line') continue;
+
+          // Capture event notes (e.g., નોંધ: વાસણ પ્રથા બંધ છે.)
+          if (/^નોંધ\s*[:\-–—]|વાસણ\s*પ્રથા|ચાંદલા\s*પ્રથા|દહેજ\s*પ્રથા/.test(entry.text)) {
+            eventNotes.push(entry.text);
+            continue;
+          }
+
+          // Try tabular / glued table row extraction first
+          const tabular = tryParseTabularEventsLine(entry.raw);
+          if (tabular !== null) {
+            if (currentEv) { eventItems.push(currentEv); currentEv = null; }
+            tabular.forEach((ev) => eventItems.push(ev));
+            continue;
+          }
+
+          if (isEventSubHeading(entry)) {
+            if (currentEv) eventItems.push(currentEv);
+            currentEv = { title: entry.text, lines: [] };
+          } else if (currentEv) {
+            currentEv.lines.push(entry.text);
+          }
+        }
+        if (currentEv) eventItems.push(currentEv);
+
+        if (eventNotes.length > 0) {
+          result.patch.p1.eventNote = eventNotes.join(' • ');
+          result.detected.hasEventNote = true;
+        }
+
+        const topEvents = [];
+        eventItems.forEach((ev) => {
+          const detailLines = [];
+          const hostLines = [];
+          ev.lines.forEach((line, idx) => {
+            const unwrapped = line.replace(/^\((.+)\)$/, '$1').trim();
+            const isHostPrefix = /^(અ\.સૌ\.|ગ\.સ્વ\.|ગં\.સ્વ\.|સ્વ\.|શ્રી|સૌ\.)/.test(unwrapped);
+            const isWrappedHost = /^\(.+\)$/.test(line);
+            const isTimeOrDate = /તા\.|સુદ|વદ|કલાકે|ચોઘડ[િી]યે|ના\s*રોજ|વાર|સવારે|સાંજે|બપોરે|રાત્રે|જશુ|જશે/.test(line);
+            if ((isHostPrefix || isWrappedHost) && !isTimeOrDate) {
+              hostLines.push(unwrapped);
+            } else if (idx === ev.lines.length - 1 && hostLines.length === 0 && !isTimeOrDate && ev.lines.length >= 2) {
+              hostLines.push(unwrapped);
+            } else {
+              detailLines.push(line);
+            }
+          });
+
+          const structured = {
+            title: wrapOrnament(ev.title),
+            details: detailLines.join('\n'),
+            host: hostLines.join('\n')
+          };
+
+          const cleanTitle = ev.title.replace(/[॥|।]/g, '').trim();
+          if (/જાન\s*પ્રસ્થાન|^પ્રસ્થાન$/.test(cleanTitle)) {
+            result.patch.p1.jaanPrasthan = structured;
+            result.detected.hasJaan = true;
+            result.detected.eventsCount++;
+          } else if (/હસ્ત\s*મેળાપ/.test(cleanTitle)) {
+            result.patch.p1.hastMelap = structured;
+            result.detected.hasHast = true;
+            result.detected.eventsCount++;
+          } else {
+            topEvents.push(structured);
+            result.detected.eventsCount++;
+          }
+        });
+        if (topEvents.length > 0) result.patch.p1.events = topEvents;
+
+        // 3. Tahuko
+        const tahukoLines = buckets.tahuko.filter((x) => x.type === 'line').map((x) => x.text);
+        if (tahukoLines.length > 0) {
+          result.patch.p1.tahuko = { title: sectionTitles.tahuko || '॥ ટહુકો ॥', verse: tahukoLines.join('\n') };
+          result.detected.hasTahuko = true;
+        }
+
+        // 4. Darshanabhilashi
+        const darshanNames = [];
+        let darshanSplitIdx = -1;
+        for (const entry of buckets.darshan) {
+          if (entry.type === 'line') darshanNames.push(entry.text);
+          else if ((entry.type === 'divider' || entry.type === 'blank') && darshanNames.length > 0 && darshanSplitIdx === -1) {
+            darshanSplitIdx = darshanNames.length;
+          }
+        }
+        if (darshanNames.length > 0) {
+          const cols = splitNamesIntoColumns(darshanNames, darshanSplitIdx);
+          result.patch.p1.darshanabhilashi = { title: sectionTitles.darshan || '॥ દર્શનાભિલાષી ॥', left: cols.left, right: cols.right };
+          result.detected.darshanCount = darshanNames.length;
+        }
+
+        // 5. Bhanej Paksh and/or Jamai Paksh
+        const bhanejGroups = [];
+        let activeGroup = null;
+        for (const entry of buckets.bhanej) {
+          if (entry.type !== 'line') continue;
+          if (/^\(.+\)$/.test(entry.text) && entry.text.length < 32) {
+            activeGroup = { title: entry.text, list: [] };
+            bhanejGroups.push(activeGroup);
+          } else {
+            if (!activeGroup) { activeGroup = { title: '', list: [] }; bhanejGroups.push(activeGroup); }
+            activeGroup.list.push(entry.text);
+          }
+        }
+        const totalBhanej = bhanejGroups.reduce((sum, g) => sum + g.list.length, 0);
+        const jamaiNames = buckets.jamai.filter((x) => x.type === 'line').map((x) => x.text);
+
+        if (totalBhanej > 0 && jamaiNames.length > 0) {
+          const allBhanej = bhanejGroups.reduce((acc, g) => acc.concat(g.list), []);
+          result.patch.p1.bhanej = {
+            title: '॥ ભાણેજ / જમાઈ પક્ષ ॥',
+            sub1Title: sectionTitles.bhanej ? sectionTitles.bhanej.replace(/[॥]/g, '').trim() : '(ભાણેજ પક્ષ)',
+            sub1List: allBhanej,
+            sub2Title: sectionTitles.jamai ? sectionTitles.jamai.replace(/[॥]/g, '').trim() : '(જમાઈ પક્ષ)',
+            sub2List: jamaiNames
+          };
+          result.detected.bhanejCount = allBhanej.length + jamaiNames.length;
+        } else if (totalBhanej > 0) {
+          const bhanejObj = { title: sectionTitles.bhanej || '॥ ભાણેજ પક્ષ ॥', sub1Title: '', sub1List: [], sub2Title: '', sub2List: [] };
+          if (bhanejGroups.length >= 2) {
+            bhanejObj.sub1Title = bhanejGroups[0].title;
+            bhanejObj.sub1List = bhanejGroups[0].list;
+            bhanejObj.sub2Title = bhanejGroups[1].title;
+            bhanejObj.sub2List = bhanejGroups.slice(1).reduce((acc, g) => acc.concat(g.list), []);
+          } else {
+            bhanejObj.sub1Title = bhanejGroups[0].title;
+            if (bhanejGroups[0].title) {
+              bhanejObj.sub1List = bhanejGroups[0].list;
+            } else {
+              const split = splitNamesIntoColumns(bhanejGroups[0].list, -1);
+              bhanejObj.sub1List = split.left;
+              bhanejObj.sub2List = split.right;
+            }
+          }
+          result.patch.p1.bhanej = bhanejObj;
+          result.detected.bhanejCount = totalBhanej;
+        } else if (jamaiNames.length > 0) {
+          const split = splitNamesIntoColumns(jamaiNames, -1);
+          result.patch.p1.bhanej = {
+            title: sectionTitles.jamai || '॥ જમાઈ પક્ષ ॥',
+            sub1Title: '',
+            sub1List: split.left,
+            sub2Title: '',
+            sub2List: split.right
+          };
+          result.detected.bhanejCount = jamaiNames.length;
+        }
+
+        // 6. Mosal
+        const mosalNames = buckets.mosal.filter((x) => x.type === 'line').map((x) => x.text);
+        if (mosalNames.length > 0) {
+          result.patch.p1.mosal = { title: sectionTitles.mosal || '॥ મોસાળ પક્ષ ॥', list: mosalNames };
+          result.detected.mosalCount = mosalNames.length;
+        }
+
+        // 7. Main Invite
+        const mainLines = buckets.main.filter((x) => x.type === 'line').map((x) => x.text);
+        if (mainLines.length > 0) {
+          let cursor = 0;
+          const shlokaMantras = [];
+          while (cursor < mainLines.length) {
+            const line = mainLines[cursor];
+            if (/^સ્નેહી|^સુજ્ઞ|^મહાશય|^પ્રિય|^માનનીય|સહર્ષ|ધીમા/.test(line)) break;
+            if (/નમ[:ઃ]/.test(line)) {
+              line.split(/\s{2,}/).map((s) => s.trim()).filter(Boolean).forEach((p) => shlokaMantras.push(p));
+              cursor++;
+            } else if (/વિશ્વાસ|શુભ\s*કાર્ય|સહાય|પ્રાર્થુ|વક્રતુંડ|નિર્વિઘ્નં/.test(line)) {
+              result.patch.p2.shlokaCenter = line;
+              cursor++;
+            } else {
+              break;
+            }
+          }
+          if (shlokaMantras.length >= 1) result.patch.p2.shlokaLeft = shlokaMantras[0];
+          if (shlokaMantras.length >= 2) result.patch.p2.shlokaRight = shlokaMantras[1];
+
+          if (cursor < mainLines.length && (/સ્નેહી|સ્વજન|સુજ્ઞ|મહાશય|પ્રિય/.test(mainLines[cursor]) || mainLines[cursor].length < 28)) {
+            result.patch.p2.salutation = mainLines[cursor];
+            cursor++;
+          }
+
+          const bodyLines = mainLines.slice(cursor);
+          let coupleIdx = -1;
+          let inlineMatch = null;
+          for (let i = 0; i < bodyLines.length; i++) {
+            const cleaned = bodyLines[i].replace(/[✨✦★❤]/g, '').replace(/\s+/g, ' ').trim();
+            const m = cleaned.match(/^(ચિ\.?\s*(?:કુ\.?\s*)?\S+(?:\s+\S+)?)\s+(ના\s*શુભ\s*લગ્ન|શુભ\s*લગ્ન|સંગે)\s+(ચિ\.?\s*(?:કુ\.?\s*)?\S+(?:\s+\S+)?)$/);
+            if (m) { coupleIdx = i; inlineMatch = m; break; }
+            if (/^(ના\s*શુભ\s*લગ્ન|શુભ\s*લગ્ન|સંગે)$/.test(cleaned) && i > 0 && i < bodyLines.length - 1) { coupleIdx = i; break; }
+          }
+
+          if (inlineMatch) {
+            const intro = bodyLines.slice(0, coupleIdx).join('\n').trim();
+            const closing = bodyLines.slice(coupleIdx + 1).join('\n').trim();
+            if (intro) result.patch.p2.introPara = intro;
+            result.patch.p2.groomName = inlineMatch[1].trim();
+            result.patch.p2.weddingConnector = inlineMatch[2].trim();
+            result.patch.p2.brideName = inlineMatch[3].trim();
+            if (closing) result.patch.p2.closingPara = closing;
+            result.detected.hasMainInvite = true;
+          } else if (coupleIdx > 0) {
+            const intro = bodyLines.slice(0, coupleIdx - 1).join('\n').trim();
+            const closing = bodyLines.slice(coupleIdx + 2).join('\n').trim();
+            if (intro) result.patch.p2.introPara = intro;
+            result.patch.p2.groomName = bodyLines[coupleIdx - 1].replace(/[✨✦★]/g, '').trim();
+            result.patch.p2.weddingConnector = bodyLines[coupleIdx].replace(/[✨✦★]/g, '').trim();
+            result.patch.p2.brideName = bodyLines[coupleIdx + 1].replace(/[✨✦★]/g, '').trim();
+            if (closing) result.patch.p2.closingPara = closing;
+            result.detected.hasMainInvite = true;
+          } else if (bodyLines.length > 0) {
+            result.patch.p2.introPara = bodyLines.join('\n');
+            result.detected.hasMainInvite = true;
+          }
+        }
+
+        // 8. Snehadhin
+        const snehadhinNames = [];
+        let snehadhinSplitIdx = -1;
+        for (const entry of buckets.snehadhin) {
+          if (entry.type === 'line') snehadhinNames.push(entry.text);
+          else if ((entry.type === 'divider' || entry.type === 'blank') && snehadhinNames.length > 0 && snehadhinSplitIdx === -1) {
+            snehadhinSplitIdx = snehadhinNames.length;
+          }
+        }
+        if (snehadhinNames.length > 0) {
+          const cols = splitNamesIntoColumns(snehadhinNames, snehadhinSplitIdx);
+          result.patch.p2.snehadhin = { title: sectionTitles.snehadhin || '॥ લી. સ્નેહાધીન ॥', left: cols.left, right: cols.right };
+          result.detected.snehadhinCount = snehadhinNames.length;
+        }
+
+        // 9. Family Banner & Printer Info
+        const familyLines = buckets.familyBanner.filter((x) => x.type === 'line').map((x) => x.text);
+        if (familyLines.length > 0) {
+          result.patch.p2.familyBanner = familyLines.join('\n');
+          result.detected.hasFamilyBanner = true;
+        }
+
+        const printerLines = buckets.printer.filter((x) => x.type === 'line').map((x) => x.text);
+        if (printerLines.length > 0) {
+          result.patch.p2.printerInfo = printerLines.join(' • ');
+          result.detected.hasPrinter = true;
+        }
+
+        // 10. Venues (also extract Google Maps URL if included)
+        function extractVenue(bucketLines, defaultTitle, defaultMapLabel) {
+          const contentLines = [];
+          let extractedUrl = '';
+          bucketLines.forEach((l) => {
+            const m = l.match(/(https?:\/\/\S+)/i);
+            if (m && /maps|goo\.gl/i.test(m[1])) {
+              extractedUrl = m[1];
+            } else {
+              contentLines.push(l);
+            }
+          });
+          return {
+            title: defaultTitle,
+            content: contentLines.join('\n'),
+            mapUrl: extractedUrl,
+            mapLabel: defaultMapLabel,
+            mapColor: '#8b1a1a'
+          };
+        }
+
+        const shubhLines = buckets.shubhSthal.filter((x) => x.type === 'line').map((x) => x.text);
+        if (shubhLines.length > 0) {
+          result.patch.p2.shubhSthal = extractVenue(shubhLines, sectionTitles.shubhSthal || '॥ શુભ સ્થળ ॥', 'શુભ સ્થળ લોકેશન');
+          result.detected.hasShubhSthal = true;
+        }
+
+        const lagnaLines = buckets.lagnaSthal.filter((x) => x.type === 'line').map((x) => x.text);
+        if (lagnaLines.length > 0) {
+          result.patch.p2.lagnaSthal = extractVenue(lagnaLines, sectionTitles.lagnaSthal || '॥ લગ્ન સ્થળ ॥', 'લગ્ન સ્થળ લોકેશન');
+          result.detected.hasLagnaSthal = true;
+        }
+
+        return result;
+      }
+
+      function updateImportPreview() {
+        const badgeContainer = document.getElementById('import-preview-badges');
+        const applyBtn = document.getElementById('btn-apply-import');
+        const mergeWrap = document.getElementById('import-merge-wrap');
+        if (!badgeContainer || !applyBtn) return;
+
+        if (pendingImportedJSON) {
+          mergeWrap.classList.add('hidden');
+          const d = pendingImportedJSON;
+          const dCount = ((d.p1.darshanabhilashi && d.p1.darshanabhilashi.left) || []).length + ((d.p1.darshanabhilashi && d.p1.darshanabhilashi.right) || []).length;
+          const sCount = ((d.p2.snehadhin && d.p2.snehadhin.left) || []).length + ((d.p2.snehadhin && d.p2.snehadhin.right) || []).length;
+          badgeContainer.innerHTML = `
+            <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold border border-emerald-300">✅ Full JSON Draft Ready</span>
+            <span class="px-2.5 py-1 rounded-full bg-white text-ink font-medium border border-gold/50">${escapeHTML(d.p2.groomName || '')} &amp; ${escapeHTML(d.p2.brideName || '')}</span>
+            <span class="px-2.5 py-1 rounded-full bg-white text-ink font-medium border border-gold/50">${dCount} Darshanabhilashi</span>
+            <span class="px-2.5 py-1 rounded-full bg-white text-ink font-medium border border-gold/50">${sCount} Snehadhin</span>
+          `;
+          applyBtn.disabled = false;
+          return;
+        }
+
+        mergeWrap.classList.remove('hidden');
+        const raw = document.getElementById('import-textarea').value;
+        const parsed = parseKankotriText(raw);
+        pendingParsedPatch = parsed;
+
+        const det = parsed.detected;
+        const badges = [];
+        if (det.topMantras) badges.push('Mantras');
+        if (det.eventsCount > 0) badges.push(det.eventsCount + ' Events');
+        if (det.hasEventNote) badges.push('Event Note');
+        if (det.hasTahuko) badges.push('Tahuko');
+        if (det.darshanCount > 0) badges.push(det.darshanCount + ' Darshanabhilashi');
+        if (det.bhanejCount > 0) badges.push(det.bhanejCount + ' Bhanej / Jamai');
+        if (det.mosalCount > 0) badges.push(det.mosalCount + ' Mosal');
+        if (det.hasMainInvite) badges.push('Main Invite');
+        if (det.snehadhinCount > 0) badges.push(det.snehadhinCount + ' Snehadhin');
+        if (det.hasShubhSthal || det.hasLagnaSthal) {
+          badges.push(det.hasShubhSthal && det.hasLagnaSthal ? 'Both Venues' : 'Venue');
+        }
+        if (det.hasFamilyBanner) badges.push('Family Banner');
+        if (det.hasPrinter) badges.push('Printer Info');
+
+        if (badges.length === 0) {
+          badgeContainer.innerHTML = raw.trim()
+            ? '<span class="text-amber-800 font-medium">⚠️ No standard Gujarati section headers detected yet. Include headers like <strong>॥ દર્શનાભિલાષી ॥</strong>, <strong>॥ માંગલિક પ્રસંગો ॥</strong>, or <strong>॥ લી. સ્નેહાધીન ॥</strong>.</span>'
+            : '<span class="text-ink/60">Paste text or upload a file above to preview detected Gujarati sections...</span>';
+          applyBtn.disabled = true;
+        } else {
+          badgeContainer.innerHTML =
+            '<span class="font-bold text-emerald-800 mr-1">Found:</span>' +
+            badges.map((b) => `<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-semibold border border-emerald-300">${b}</span>`).join('');
+          applyBtn.disabled = false;
+        }
+      }
+
+      window.applyImportedKankotri = function () {
+        if (pendingImportedJSON) {
+          pushUndoSnapshot('Import JSON draft');
+          kankotriState = normalizeState(JSON.parse(JSON.stringify(pendingImportedJSON)));
+          if (!kankotriState.draftId) kankotriState.draftId = 'imported_' + Date.now();
+          pendingImportedJSON = null;
+          renderAll();
+          scheduleAutoSave();
+          closeImportModal();
+          showToast('JSON Kankotri draft applied!', '✅');
+          return;
+        }
+
+        if (!pendingParsedPatch) return;
+        const keepMissing = document.getElementById('import-keep-missing').checked;
+        pushUndoSnapshot('Import Kankotri text');
+
+        const base = keepMissing ? JSON.parse(JSON.stringify(kankotriState)) : getBlankTemplate();
+        const p1 = pendingParsedPatch.patch.p1 || {};
+        const p2 = pendingParsedPatch.patch.p2 || {};
+
+        Object.keys(p1).forEach((k) => { base.p1[k] = p1[k]; });
+        Object.keys(p2).forEach((k) => { base.p2[k] = p2[k]; });
+
+        kankotriState = normalizeState(base);
+        renderAll();
+        scheduleAutoSave();
+        closeImportModal();
+        showToast('નવી કંકોત્રીનું ટેક્સ્ટ સફળતાપૂર્વક અપડેટ થઈ ગયું!', '✨');
+      };
+
+      // =====================================================================
+      // JSON SAVE / LOAD & MENU / CONFIRMATION DIALOGS
+      // =====================================================================
+      window.exportJSON = function () {
+        try {
+          const blob = new Blob([JSON.stringify(kankotriState, null, 2)], { type: 'application/json;charset=utf-8' });
+          triggerFileDownload(blob, 'kankotri_draft.json');
+          showToast('Draft exported as .json', '💾');
+        } catch (err) {
+          showToast('Error exporting JSON', '⚠️');
+        }
+      };
+
+      window.triggerImportJSON = function () {
+        const input = document.getElementById('json-file-input');
+        input.value = '';
+        input.click();
+      };
+
+      window.handleImportJSON = function (event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          try {
+            const imported = JSON.parse(e.target.result);
+            if (!imported || !imported.p1 || !imported.p2) {
+              showToast('Invalid Kankotri JSON format', '⚠️');
+              return;
+            }
+            pushUndoSnapshot('Load JSON draft');
+            kankotriState = normalizeState(imported);
+            if (!kankotriState.draftId) kankotriState.draftId = 'imported_' + Date.now();
+            renderAll();
+            scheduleAutoSave();
+            showToast('Draft loaded successfully!', '📂');
+          } catch (err) {
+            showToast('Could not read JSON file', '⚠️');
+          }
+        };
+        reader.readAsText(file, 'UTF-8');
+      };
+
+      window.toggleMoreMenu = function () {
+        document.getElementById('more-menu').classList.toggle('hidden');
+      };
+
+      window.closeMoreMenu = function () {
+        document.getElementById('more-menu').classList.add('hidden');
+      };
+
+      window.confirmAction = function (type) {
+        const title = document.getElementById('confirm-modal-title');
+        const msg = document.getElementById('confirm-modal-msg');
+        const okBtn = document.getElementById('confirm-modal-ok');
+
+        if (type === 'reset') {
+          title.textContent = 'Reset to Original Gujarati Text?';
+          msg.textContent = 'This will restore the original Panderi Kankotri text extracted from your reference image. You can still click Undo if needed.';
+          okBtn.textContent = 'Reset Original';
+          pendingConfirmCallback = () => {
+            const orig = parseEmbeddedJSON('original-kankotri-data');
+            if (orig) {
+              pushUndoSnapshot('Reset to original');
+              kankotriState = normalizeState(JSON.parse(JSON.stringify(orig)));
+              renderAll();
+              scheduleAutoSave();
+              showToast('Restored original Gujarati Kankotri text', '↺');
+            }
+          };
+        } else if (type === 'blank') {
+          title.textContent = 'Load Blank Kankotri Template?';
+          msg.textContent = 'This will clear the current names and dates into clean Gujarati placeholders so you can easily build a new Kankotri.';
+          okBtn.textContent = 'Load Blank Template';
+          pendingConfirmCallback = () => {
+            pushUndoSnapshot('Load blank template');
+            kankotriState = getBlankTemplate();
+            renderAll();
+            scheduleAutoSave();
+            showToast('Blank template ready for your new Kankotri!', '📝');
+          };
+        }
+        document.getElementById('confirm-modal').classList.remove('hidden');
+      };
+
+      window.closeConfirmModal = function () {
+        document.getElementById('confirm-modal').classList.add('hidden');
+        pendingConfirmCallback = null;
+      };
+
+      window.executeConfirmedAction = function () {
+        const cb = pendingConfirmCallback;
+        closeConfirmModal();
+        if (typeof cb === 'function') cb();
+      };
+
+      // =====================================================================
+      // EVENT LISTENERS & BOOTSTRAP
+      // =====================================================================
+      function setupModalListeners() {
+        const ta = document.getElementById('import-textarea');
+        if (ta) {
+          ta.addEventListener('input', () => {
+            pendingImportedJSON = null;
+            updateImportPreview();
+          });
+        }
+
+        const dropzone = document.getElementById('file-dropzone');
+        if (dropzone) {
+          dropzone.addEventListener('click', () => document.getElementById('import-file-input').click());
+          ['dragenter', 'dragover'].forEach((evt) => {
+            dropzone.addEventListener(evt, (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              dropzone.classList.add('file-dropzone-over');
+            });
+          });
+          ['dragleave', 'drop'].forEach((evt) => {
+            dropzone.addEventListener(evt, (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              dropzone.classList.remove('file-dropzone-over');
+            });
+          });
+          dropzone.addEventListener('drop', (e) => {
+            const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (file) processUploadedFile(file);
+          });
+        }
+
+        // Live preview listeners for Google Maps QR Modal
+        const mapUrlInput = document.getElementById('map-url-input');
+        const mapColorSelect = document.getElementById('map-color-select');
+        if (mapUrlInput) mapUrlInput.addEventListener('input', updateMapQRModalPreview);
+        if (mapColorSelect) mapColorSelect.addEventListener('change', updateMapQRModalPreview);
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', (e) => {
+          const menu = document.getElementById('more-menu');
+          const btn = document.getElementById('btn-more-menu');
+          if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) {
+            closeMoreMenu();
+          }
+        });
+
+        // Escape key closes modals
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeMoreMenu();
+            closeMemoModal();
+            closeImportModal();
+            closeMapModal();
+            closeConfirmModal();
+          }
+        });
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        kankotriState = loadInitialState();
+        renderAll();
+        setupModalListeners();
+        updateUndoButton();
+      });
+    })();
+  </script>
+</body>
+</html>
